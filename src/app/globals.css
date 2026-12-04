@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --color-navy-50: #F1F4FA;
+  --color-navy-100: #E2E8F4;
+  --color-navy-200: #C4D0E6;
+  --color-navy-300: #94A8CF;
+  --color-navy-400: #5F7BB0;
+  --color-navy-500: #3A5791;
+  --color-navy-600: #233F78;
+  --color-navy-700: #172E60;
+  --color-navy-800: #0F2350;
+  --color-navy-900: #0B1F4B;
+  --color-navy-950: #071433;
+
+  --color-surface: #F7F8FA;
+  --color-border: #E5E7EB;
+}
+
+@layer base {
+  html { -webkit-font-smoothing: antialiased; }
+  body { @apply bg-surface text-slate-900; }
+  * { @apply border-border; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-navy-500; }
+  input[type="datetime-local"]::-webkit-calendar-picker-indicator { opacity: .55; cursor: pointer; }
+}
+
+@layer components {
+  .card { @apply rounded-xl border border-border bg-white; }
+  .field-label { @apply mb-1.5 block text-[13px] font-medium text-slate-700; }
+  .input-base {
+    @apply h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-xs
+           placeholder:text-slate-400 transition-colors
+           focus:border-navy-500 focus:outline-none focus:ring-2 focus:ring-navy-500/15
+           disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500;
+  }
+  .page-title { @apply text-xl font-semibold tracking-tight text-slate-900; }
+  .muted { @apply text-sm text-slate-500; }
+}
+
+/* thin scrollbars for boards */
+.scroll-thin::-webkit-scrollbar { height: 8px; width: 8px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+.scroll-thin::-webkit-scrollbar-track { background: transparent; }

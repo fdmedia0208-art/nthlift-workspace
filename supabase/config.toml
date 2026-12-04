@@ -1,0 +1,10 @@
+# Minimal Supabase CLI config so `supabase link` + `supabase db push` work.
+project_id = "nthlift-workspace"
+
+[auth]
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/auth/callback"]
+enable_signup = false
+
+[storage]
+file_size_limit = "500MiB"

@@ -1,0 +1,292 @@
+// NthLift database scenario tests.
+// Runs the migrations' workflow + security logic as real users through Postgres RLS
+// (role `authenticated` + JWT claims), exactly as Supabase's API would.
+//
+//   DATABASE_URL=postgres://postgres@localhost:54322/nthlift_test node tests/db/run.mjs
+import pg from 'pg';
+
+const url = process.env.DATABASE_URL || 'postgres://postgres@/nthlift_test?host=/tmp&port=54322';
+const db = new pg.Client({ connectionString: url });
+await db.connect();
+
+let passed = 0, failed = 0;
+const results = [];
+function ok(cond, msg) {
+  if (cond) { passed++; results.push(`  ✓ ${msg}`); }
+  else { failed++; results.push(`  ✗ ${msg}`); }
+}
+function section(name) { results.push(`\n${name}`); }
+
+async function as(userId, sql, params = []) {
+  await db.query('begin');
+  try {
+    await db.query('set local role authenticated');
+    await db.query(`select set_config('request.jwt.claims', $1, true)`,
+      [JSON.stringify({ sub: userId, role: 'authenticated' })]);
+    const r = await db.query(sql, params);
+    await db.query('commit');
+    return r;
+  } catch (e) {
+    await db.query('rollback');
+    throw e;
+  }
+}
+async function fails(userId, sql, params = []) {
+  try { await as(userId, sql, params); return null; } catch (e) { return e.message; }
+}
+async function sys(sql, params = []) { return db.query(sql, params); }
+
+async function createUser(email, name, role) {
+  const r = await sys(
+    `insert into auth.users (email, raw_user_meta_data, raw_app_meta_data)
+     values ($1, jsonb_build_object('full_name', $2::text), jsonb_build_object('role', $3::text)) returning id`,
+    [email, name, role]);
+  return r.rows[0].id;
+}
+const notifs = async (uid, type) =>
+  (await as(uid, `select * from notifications where ($1::text is null or type = $1) order by created_at`, [type ?? null])).rows;
+
+// ------------------------------------------------------------------ setup
+await sys(`truncate auth.users cascade`);
+await sys(`truncate public.clients, public.tasks, public.teams, public.activity_logs cascade`);
+
+const owner = await createUser('owner@nthlift.com', 'Arjun Owner', 'employee'); // first user -> super_admin
+const manager = await createUser('maya@nthlift.com', 'Maya Manager', 'admin');
+const editor = await createUser('ravi@nthlift.com', 'Ravi Editor', 'employee');
+const designer = await createUser('anu@nthlift.com', 'Anu Designer', 'employee');
+const lead = await createUser('kiran@nthlift.com', 'Kiran Lead', 'team_lead');
+// A self-signup can only set user_metadata; roles are only read from app_metadata (service role)
+const sneaky = (await sys(`insert into auth.users (email, raw_user_meta_data) values ('sneaky@x.com', '{"full_name":"Sneaky","role":"super_admin"}') returning id`)).rows[0].id;
+
+section('Setup');
+const roles = Object.fromEntries((await sys(`select id, role_id from profiles`)).rows.map(r => [r.id, r.role_id]));
+ok(roles[owner] === 'super_admin', 'first user becomes super admin automatically');
+ok(roles[manager] === 'admin' && roles[editor] === 'employee' && roles[lead] === 'team_lead', 'roles from app_metadata applied');
+const team = (await as(owner, `insert into teams (name, lead_id) values ('Design', $1) returning id`, [lead])).rows[0].id;
+await as(owner, `insert into team_members (team_id, profile_id) values ($1, $2)`, [team, designer]);
+ok(true, 'super admin created a team led by Kiran with Anu as member');
+
+const cat = Object.fromEntries((await sys(`select slug, id from task_categories`)).rows.map(r => [r.slug, r.id]));
+ok(Object.keys(cat).length >= 9, 'default task categories seeded');
+
+// ------------------------------------------------------------------ Scenario 1
+section('Scenario 1 — Admin creates a client and assigns a video editing task');
+ok(!!(await fails(editor, `insert into clients (name) values ('Hacker Co')`)), 'employee cannot create clients');
+const client = (await as(manager,
+  `insert into clients (name, contact_person, email, account_manager_id) values ('Acme Realty', 'Sara', 'sara@acme.ae', $1) returning id`,
+  [manager])).rows[0].id;
+ok(!!client, 'manager created client Acme Realty');
+
+const deadline = new Date(Date.now() + 2 * 86400e3).toISOString();
+const task1 = (await as(manager, `select create_task($1::jsonb) as id`, [JSON.stringify({
+  title: 'Instagram Reel — Marina launch', category_id: cat['video-editing'], client_id: client,
+  primary_assignee_id: editor, assignee_ids: [editor], deadline, priority: 'high',
+  custom_fields: { video_format: 'Instagram Reel', aspect_ratio: '9:16' },
+  reference_links: [{ url: 'https://drive.google.com/drive/folders/abc', name: 'Raw footage' }],
+})])).rows[0].id;
+ok(!!task1, 'create_task returned a task id (only required fields + optional extras)');
+const t1 = (await sys(`select * from tasks where id = $1`, [task1])).rows[0];
+ok(t1.status === 'assigned' && t1.assigned_at && t1.task_number >= 1001, `task is "assigned" with number #${t1.task_number}`);
+ok((await sys(`select count(*)::int c from task_assignees where task_id = $1 and is_primary`, [task1])).rows[0].c === 1, 'primary owner recorded');
+ok((await sys(`select count(*)::int c from task_attachments where task_id = $1 and section = 'reference'`, [task1])).rows[0].c === 1, 'reference link stored');
+ok(!!(await fails(manager, `select create_task($1::jsonb)`, [JSON.stringify({ title: 'No deadline', category_id: cat['static-graphic'], assignee_ids: [editor] })])),
+  'assigning without a deadline is rejected');
+ok(!!(await fails(editor, `select create_task($1::jsonb)`, [JSON.stringify({ title: 'x', category_id: cat['other'], assignee_ids: [editor], deadline })])),
+  'employee cannot create tasks');
+
+// ------------------------------------------------------------------ Scenario 2
+section('Scenario 2 — Editor logs in and sees the new task');
+const seen = (await as(editor, `select id, title from tasks`)).rows;
+ok(seen.length === 1 && seen[0].id === task1, 'editor sees exactly the assigned task');
+const n2 = await notifs(editor, 'task.assigned');
+ok(n2.length === 1 && n2[0].link === `/tasks/${task1}`, 'editor received "New task assigned" notification with link');
+ok((await as(editor, `select count(*)::int c from clients`)).rows[0].c === 1, 'editor can see the client of their task');
+
+// ------------------------------------------------------------------ Scenario 3
+section('Scenario 3 — Editor acknowledges, starts work, updates status');
+ok(!!(await fails(editor, `update tasks set status = 'completed' where id = $1`, [task1])), 'direct status update is blocked (must use workflow)');
+ok(!!(await fails(editor, `select change_task_status($1, 'approved')`, [task1])), 'editor cannot approve their own work');
+await as(editor, `select change_task_status($1, 'acknowledged')`, [task1]);
+await as(editor, `select change_task_status($1, 'in_progress')`, [task1]);
+const t3 = (await sys(`select status, acknowledged_at, started_at from tasks where id = $1`, [task1])).rows[0];
+ok(t3.status === 'in_progress' && t3.acknowledged_at && t3.started_at, 'status in_progress with acknowledged/started timestamps');
+ok(!!(await fails(editor, `select change_task_status($1, 'internal_review')`, [task1])), 'cannot jump to review without submitting work');
+const dl = await as(editor, `update tasks set deadline = now() + interval '30 days' where id = $1`, [task1]).catch(e => ({ rowCount: 0, e }));
+ok(dl.rowCount === 0 && (await sys(`select deadline from tasks where id = $1`, [task1])).rows[0].deadline.toISOString() === new Date(deadline).toISOString(),
+  'employee cannot change the deadline');
+
+// ------------------------------------------------------------------ Scenario 4
+section('Scenario 4 — Editor uploads the final video');
+const path1 = `${task1}/final/v1-marina-reel.mp4`;
+await as(editor, `insert into storage.objects (bucket_id, name, owner) values ('task-files', $1, $2)`, [path1, editor]);
+ok(!!(await fails(designer, `insert into storage.objects (bucket_id, name, owner) values ('task-files', $1, $2)`, [`${task1}/final/evil.mp4`, designer])),
+  'unrelated employee cannot upload into this task\'s storage folder');
+ok(!!(await fails(editor, `select submit_work($1, 'x', '[]'::jsonb)`, [task1])), 'submission requires at least one file or link');
+const sub1 = (await as(editor, `select submit_work($1, $2, $3::jsonb) as id`, [task1, 'First cut ready', JSON.stringify([
+  { kind: 'file', file_name: 'marina-reel-v1.mp4', storage_path: path1, mime_type: 'video/mp4', size_bytes: 48_000_000 },
+  { kind: 'link', external_url: 'https://www.dropbox.com/s/xyz/marina-4k.mov', file_name: '4K master (Dropbox)' },
+])])).rows[0].id;
+const s1 = (await sys(`select * from task_submissions where id = $1`, [sub1])).rows[0];
+ok(s1.label === 'Version 1' && s1.status === 'pending', 'submission saved as "Version 1"');
+ok((await sys(`select status from tasks where id = $1`, [task1])).rows[0].status === 'internal_review', 'task moved to Internal Review');
+
+// ------------------------------------------------------------------ Scenario 5
+section('Scenario 5 — Manager is notified and reviews the submission');
+const n5 = await notifs(manager, 'work.submitted');
+ok(n5.length === 1, 'manager received "Work submitted for review"');
+const queue = (await as(manager, `select s.id from task_submissions s where s.status = 'pending'`)).rows;
+ok(queue.length === 1 && queue[0].id === sub1, 'submission appears in the review queue');
+ok((await as(manager, `select count(*)::int c from task_attachments where submission_id = $1`, [sub1])).rows[0].c === 2, 'manager sees both submitted items');
+
+// ------------------------------------------------------------------ Scenario 6
+section('Scenario 6 — Manager requests a revision');
+ok(!!(await fails(manager, `select review_submission($1, 'revision', '  ')`, [sub1])), 'revision without feedback is rejected');
+await as(manager, `select review_submission($1, 'revision', $2)`, [sub1, 'Improve the opening hook and change background music.']);
+const t6 = (await sys(`select status, revision_count from tasks where id = $1`, [task1])).rows[0];
+ok(t6.status === 'revision_required' && t6.revision_count === 1, 'task is Revision Required, round 1');
+ok((await sys(`select status from task_submissions where id = $1`, [sub1])).rows[0].status === 'revision_requested', 'previous submission preserved (marked revision_requested)');
+ok((await notifs(editor, 'revision.requested')).length === 1, 'editor notified of revision request');
+ok((await as(editor, `select count(*)::int c from task_comments where kind = 'revision_request'`)).rows[0].c === 1, 'feedback visible in task comments');
+
+// ------------------------------------------------------------------ Scenario 7
+section('Scenario 7 — Editor uploads the revised version');
+await as(editor, `select change_task_status($1, 'in_progress')`, [task1]);
+const path2 = `${task1}/revision/r1-marina-reel.mp4`;
+await as(editor, `insert into storage.objects (bucket_id, name, owner) values ('task-files', $1, $2)`, [path2, editor]);
+const sub2 = (await as(editor, `select submit_work($1, 'New hook + music', $2::jsonb) as id`, [task1, JSON.stringify([
+  { kind: 'file', file_name: 'marina-reel-r1.mp4', storage_path: path2, mime_type: 'video/mp4', size_bytes: 51_000_000 }])])).rows[0].id;
+const s2 = (await sys(`select label, version_number from task_submissions where id = $1`, [sub2])).rows[0];
+ok(s2.label === 'Revision 1' && s2.version_number === 2, 'second submission labelled "Revision 1"');
+ok((await sys(`select status from tasks where id = $1`, [task1])).rows[0].status === 'resubmitted', 'task is Resubmitted');
+ok((await sys(`select count(*)::int c from task_revisions where task_id = $1 and resolved_submission_id = $2`, [task1, sub2])).rows[0].c === 1, 'revision round linked to the resubmission');
+ok((await sys(`select count(*)::int c from task_submissions where task_id = $1`, [task1])).rows[0].c === 2, 'both versions kept in history');
+
+// ------------------------------------------------------------------ Scenario 8
+section('Scenario 8 — Manager approves');
+await as(manager, `select review_submission($1, 'approve', 'Great work!')`, [sub2]);
+const t8 = (await sys(`select status, approved_at, completed_at from tasks where id = $1`, [task1])).rows[0];
+ok(t8.status === 'completed' && t8.approved_at && t8.completed_at, 'task approved and completed (auto-complete on approval)');
+ok((await sys(`select is_locked, status from task_submissions where id = $1`, [sub2])).rows[0].is_locked, 'approved version is locked');
+ok(!!(await fails(manager, `delete from task_attachments where submission_id = $1`, [sub2])), 'locked files cannot be deleted, even by a manager');
+ok(!!(await fails(editor, `delete from storage.objects where name = $1`, [path2])) ||
+   (await sys(`select count(*)::int c from storage.objects where name = $1`, [path2])).rows[0].c === 1, 'locked file stays in storage');
+ok((await notifs(editor, 'task.approved')).length === 1, 'editor notified of approval');
+ok(!!(await fails(manager, `select review_submission($1, 'approve')`, [sub2])), 'cannot review the same submission twice');
+
+// ------------------------------------------------------------------ Scenario 9
+section('Scenario 9 — Dashboard statistics');
+const deadline2 = new Date(Date.now() + 5 * 3600e3).toISOString(); // later today-ish
+const task2 = (await as(manager, `select create_task($1::jsonb) as id`, [JSON.stringify({
+  title: 'Carousel — 5 tips', category_id: cat['carousel-design'], client_id: client, assignee_ids: [designer], deadline: deadline2 })])).rows[0].id;
+const draft = (await as(manager, `select create_task($1::jsonb) as id`, [JSON.stringify({
+  title: 'Draft script', category_id: cat['script-writing'], status: 'draft', assignee_ids: [editor] })])).rows[0].id;
+ok((await notifs(editor, 'task.assigned')).length === 1, 'drafts do not notify assignees');
+const st = (await as(manager, `select * from task_stats()`)).rows[0];
+ok(Number(st.total) === 2 && Number(st.completed) === 1 && Number(st.new_tasks) === 1 && Number(st.drafts) === 1,
+  `manager stats: total=${st.total} completed=${st.completed} new=${st.new_tasks} drafts=${st.drafts}`);
+const mine = (await as(editor, `select * from task_stats(null, null, true)`)).rows[0];
+ok(Number(mine.total) === 1 && Number(mine.completed) === 1, 'editor personal stats only count own tasks');
+const perf = (await as(manager, `select * from employee_performance()`)).rows;
+const ravi = perf.find(p => p.profile_id === editor);
+ok(ravi && Number(ravi.completed) === 1 && Number(ravi.on_time_pct) === 100 && Number(ravi.revision_rounds) === 1,
+  `performance from real records: completed=${ravi?.completed}, on-time=${ravi?.on_time_pct}%, revisions=${ravi?.revision_rounds}`);
+ok(Number(ravi.weighted_output) === 2, 'complexity-weighted output uses category weight (video = 2)');
+await as(manager, `select assign_draft($1)`, [draft]).catch(() => {});
+ok((await sys(`select status from tasks where id = $1`, [draft])).rows[0].status === 'draft', 'draft without deadline cannot be assigned');
+await as(manager, `update tasks set deadline = now() + interval '3 days' where id = $1`, [draft]);
+await as(manager, `select assign_draft($1)`, [draft]);
+ok((await notifs(editor, 'task.assigned')).length === 2, 'assigning the draft notifies the assignee');
+const st2 = (await as(manager, `select * from task_stats()`)).rows[0];
+ok(Number(st2.total) === 3 && Number(st2.drafts) === 0, 'stats update after the draft is assigned');
+const rep = (await as(manager, `select report_data(now() - interval '1 day', now() + interval '1 day') r`)).rows[0].r;
+ok(rep.completed === 1 && rep.assigned === 3 && rep.revisions === 1, `report_data: assigned=${rep.assigned} completed=${rep.completed} revisions=${rep.revisions}`);
+
+// ------------------------------------------------------------------ Scenario 10
+section('Scenario 10 — Another employee cannot access unauthorised information');
+ok((await as(designer, `select count(*)::int c from tasks where id = $1`, [task1])).rows[0].c === 0, 'designer cannot see the editor\'s task');
+ok((await as(designer, `select count(*)::int c from task_comments where task_id = $1`, [task1])).rows[0].c === 0, '…nor its comments');
+ok((await as(designer, `select count(*)::int c from task_attachments where task_id = $1`, [task1])).rows[0].c === 0, '…nor its files');
+ok((await as(designer, `select count(*)::int c from task_submissions where task_id = $1`, [task1])).rows[0].c === 0, '…nor its submissions');
+ok((await as(designer, `select count(*)::int c from storage.objects where name like $1`, [`${task1}/%`])).rows[0].c === 0, '…nor download its stored files');
+ok((await as(designer, `select count(*)::int c from activity_logs where task_id = $1`, [task1])).rows[0].c === 0, '…nor its activity timeline');
+ok((await as(designer, `select count(*)::int c from notifications where recipient_id = $1`, [editor])).rows[0].c === 0, '…nor other people\'s notifications');
+ok(!!(await fails(designer, `select change_task_status($1, 'in_progress')`, [task1])), '…nor change its status');
+ok(!!(await fails(designer, `select submit_work($1, 'x', '[{"kind":"link","external_url":"https://x.com"}]')`, [task1])), '…nor submit to it');
+const upd = await as(designer, `update tasks set title = 'hijack' where id = $1`, [task1]);
+ok(upd.rowCount === 0, '…nor edit it');
+const del = await as(editor, `delete from tasks where id = $1`, [task1]);
+ok(del.rowCount === 0, 'employees cannot delete tasks (even their own)');
+await as(editor, `update profiles set role_id = 'super_admin', full_name = 'Ravi K' where id = $1`, [editor]);
+const rp = (await sys(`select role_id, full_name from profiles where id = $1`, [editor])).rows[0];
+ok(rp.role_id === 'employee' && rp.full_name === 'Ravi K', 'employee can edit own name but not escalate own role');
+ok(!!(await fails(manager, `insert into role_permissions values ('employee', 'tasks.view_all')`)), 'admin cannot edit role permissions (super admin only)');
+ok((await sys(`select role_id from profiles where id = $1`, [sneaky])).rows[0].role_id === 'employee',
+   'a role placed in user_metadata (self-signup) is ignored → employee');
+// internal notes
+await as(manager, `insert into task_comments (task_id, author_id, body, is_internal) values ($1, $2, 'Client is difficult — keep it tight', true)`, [task2, manager]);
+ok((await as(designer, `select count(*)::int c from task_comments where task_id = $1 and is_internal`, [task2])).rows[0].c === 0, 'internal manager notes hidden from employees');
+ok(!!(await fails(designer, `insert into task_comments (task_id, author_id, body, is_internal) values ($1, $2, 'x', true)`, [task2, designer])), 'employees cannot post internal notes');
+// team lead scope
+ok((await as(lead, `select count(*)::int c from tasks where id = $1`, [task2])).rows[0].c === 1, 'team lead sees tasks of their team member');
+ok((await as(lead, `select count(*)::int c from tasks where id = $1`, [task1])).rows[0].c === 0, 'team lead cannot see tasks outside their team');
+
+// ------------------------------------------------------------------ Scenario 11
+section('Scenario 11 — Admin reassigns a task');
+ok(!!(await fails(designer, `select reassign_task($1, $2)`, [task2, editor])), 'employee cannot reassign');
+await as(manager, `select reassign_task($1, $2, $3::uuid[])`, [task2, editor, [lead]]);
+const as11 = (await sys(`select profile_id, is_primary from task_assignees where task_id = $1 order by is_primary desc`, [task2])).rows;
+ok(as11.length === 2 && as11[0].profile_id === editor && as11[0].is_primary, 'editor is new primary owner, Kiran collaborator');
+ok((await as(designer, `select count(*)::int c from tasks where id = $1`, [task2])).rows[0].c === 0, 'previous assignee loses access');
+ok((await notifs(designer, 'task.reassigned')).length === 1, 'previous assignee notified');
+ok((await notifs(editor, 'task.reassigned')).length === 1, 'new assignee notified "Task reassigned to you"');
+ok((await sys(`select count(*)::int c from activity_logs where task_id = $1 and action = 'task.reassigned'`, [task2])).rows[0].c === 1, 'reassignment logged');
+
+// ------------------------------------------------------------------ Scenario 12
+section('Scenario 12 — Overdue detection');
+const past = new Date(Date.now() - 3 * 3600e3).toISOString();
+const late = (await as(manager, `select create_task($1::jsonb) as id`, [JSON.stringify({
+  title: 'Birthday creative', category_id: cat['static-graphic'], assignee_ids: [designer], deadline: past, priority: 'urgent' })])).rows[0].id;
+const jobs = (await as(designer, `select run_scheduled_jobs() r`)).rows[0].r;
+ok(jobs.overdue_flagged >= 1, `scheduled job flagged ${jobs.overdue_flagged} overdue task(s)`);
+ok((await notifs(designer, 'task.overdue')).length === 1, 'assignee notified of overdue task');
+ok((await notifs(manager, 'task.overdue')).length === 1, 'manager notified of overdue task');
+const again = (await as(designer, `select run_scheduled_jobs() r`)).rows[0].r;
+ok(again.overdue_flagged === 0, 'overdue notifications are sent once (idempotent)');
+const st12 = (await as(manager, `select overdue from task_stats()`)).rows[0];
+ok(Number(st12.overdue) === 1, 'overdue count appears in dashboard stats');
+const dueSoon = (await sys(`select reminder_sent_at from tasks where id = $1`, [task2])).rows[0];
+ok(!!dueSoon.reminder_sent_at, '24h deadline reminder sent for task due soon');
+await as(manager, `update tasks set deadline = now() + interval '2 days', priority = 'urgent' where id = $1`, [late]);
+ok((await notifs(designer, 'deadline.changed')).length === 1, 'deadline change notifies assignee');
+ok((await sys(`select overdue_notified_at from tasks where id = $1`, [late])).rows[0].overdue_notified_at === null, 'moving the deadline clears the overdue flag');
+
+// ------------------------------------------------------------------ Extras
+section('Extras — audit trail, clarification, mentions, permissions');
+const timeline = (await as(editor, `select action from activity_logs where task_id = $1 order by id`, [task1])).rows.map(r => r.action);
+for (const a of ['task.created', 'assignee.added', 'status.changed', 'work.submitted', 'revision.requested', 'task.approved'])
+  ok(timeline.includes(a), `timeline contains ${a}`);
+const statusLog = (await sys(`select count(*)::int c from activity_logs where task_id = $1 and action = 'status.changed' and actor_id is not null`, [task1])).rows[0].c;
+ok(statusLog >= 6, `every status change recorded with user + time (${statusLog} entries)`);
+await as(editor, `insert into task_comments (task_id, author_id, body, kind) values ($1, $2, 'Which font should the captions use?', 'clarification')`, [task2, editor]);
+ok((await notifs(manager, 'clarification.requested')).length === 1, 'clarification request notifies manager');
+await as(manager, `insert into task_comments (task_id, author_id, body, mentions) values ($1, $2, '@Kiran please check', $3::uuid[])`, [task2, manager, [lead]]);
+ok((await notifs(lead, 'comment.mention')).length === 1, '@mention notifies the mentioned person');
+await as(owner, `insert into role_permissions values ('employee', 'tasks.create')`);
+ok(!(await fails(editor, `select create_task($1::jsonb)`, [JSON.stringify({ title: 'Self draft', category_id: cat['other'], status: 'draft' })])),
+  'super admin can customise role permissions (employee granted tasks.create)');
+ok(!!(await fails(editor, `select create_task($1::jsonb)`, [JSON.stringify({ title: 'Assign', category_id: cat['other'], assignee_ids: [designer], deadline })])),
+  '…but still cannot assign without tasks.assign');
+await as(owner, `update profiles set notification_prefs = jsonb_set(notification_prefs, '{types,task.urgent}', 'false') where id = $1`, [designer]).catch(() => {});
+await as(designer, `update profiles set notification_prefs = jsonb_set(notification_prefs, '{types}', '{"task.urgent": false}') where id = $1`, [designer]);
+const before = (await notifs(designer, 'task.urgent')).length;
+await as(manager, `update tasks set priority = 'normal' where id = $1`, [late]);
+await as(manager, `update tasks set priority = 'urgent' where id = $1`, [late]);
+ok((await notifs(designer, 'task.urgent')).length === before, 'notification preferences are respected');
+ok(!!(await fails(owner, `update profiles set role_id = 'employee' where id = $1`, [owner])), 'last super admin cannot be demoted');
+const purge = (await as(owner, `select purge_demo_data() r`)).rows[0].r;
+ok(purge.tasks_deleted === 0, 'purge_demo_data only removes rows flagged as demo');
+
+console.log(results.join('\n'));
+console.log(`\n${passed} passed, ${failed} failed`);
+await db.end();
+process.exit(failed ? 1 : 0);

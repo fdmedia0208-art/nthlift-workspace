@@ -1,0 +1,74 @@
+import { clsx, type ClassValue } from 'clsx';
+import { twMerge } from 'tailwind-merge';
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+export function initials(name?: string | null) {
+  if (!name) return '?';
+  const parts = name.trim().split(/\s+/);
+  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+}
+
+export function formatBytes(bytes?: number | null) {
+  if (!bytes && bytes !== 0) return '';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let i = 0;
+  let v = bytes;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return `${v.toFixed(v < 10 && i > 0 ? 1 : 0)} ${units[i]}`;
+}
+
+export function errorMessage(e: unknown): string {
+  if (!e) return 'Something went wrong';
+  if (typeof e === 'string') return e;
+  if (typeof e === 'object' && e && 'message' in e) return String((e as { message: unknown }).message);
+  return 'Something went wrong';
+}
+
+/** Turns Postgres / PostgREST errors into readable messages. */
+export function friendlyDbError(e: { message?: string; code?: string } | null | undefined): string {
+  if (!e) return 'Something went wrong';
+  if (e.code === '23505') return 'That already exists.';
+  if (e.code === '42501' && e.message?.includes('row-level security')) return 'You do not have permission to do that.';
+  return e.message ?? 'Something went wrong';
+}
+
+export function safeUrl(url?: string | null): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url.startsWith('http') ? url : `https://${url}`);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function linkHost(url?: string | null) {
+  try { return url ? new URL(url).hostname.replace(/^www\./, '') : ''; } catch { return ''; }
+}
+
+export function linkProvider(url?: string | null): string {
+  const h = linkHost(url);
+  if (h.includes('drive.google') || h.includes('docs.google')) return 'Google Drive';
+  if (h.includes('dropbox')) return 'Dropbox';
+  if (h.includes('onedrive') || h.includes('sharepoint') || h.includes('1drv')) return 'OneDrive';
+  if (h.includes('frame.io')) return 'Frame.io';
+  if (h.includes('wetransfer')) return 'WeTransfer';
+  if (h.includes('youtube') || h.includes('youtu.be')) return 'YouTube';
+  return h || 'Link';
+}
+
+export function sanitizeFileName(name: string) {
+  return name.normalize('NFKD').replace(/[^\w.\-]+/g, '_').replace(/_+/g, '_').slice(-120);
+}
+
+export function toCsv(rows: (string | number | null | undefined)[][]) {
+  return rows
+    .map((r) => r.map((c) => {
+      const s = c === null || c === undefined ? '' : String(c);
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }).join(','))
+    .join('\n');
+}
