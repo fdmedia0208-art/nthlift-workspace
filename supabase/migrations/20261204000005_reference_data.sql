@@ -3,7 +3,7 @@
 -- templates, settings). Safe to re-run.
 -- =====================================================================
 
-insert into public.company_settings (id) values (1) on conflict (id) do nothing;
+insert into public.company_settings (id, max_upload_mb) values (1, 50) on conflict (id) do nothing;
 
 insert into public.roles (id, name, description, rank, is_system) values
   ('super_admin', 'Super Admin', 'Full access to everything, including permissions and settings', 0, true),

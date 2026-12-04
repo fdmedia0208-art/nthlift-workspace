@@ -5,7 +5,7 @@
 
 -- Private bucket for task files. Path convention: <task_id>/<section>/<uuid>-<filename>
 insert into storage.buckets (id, name, public, file_size_limit)
-values ('task-files', 'task-files', false, 524288000)        -- 500 MB; raise on paid plans
+values ('task-files', 'task-files', false, 52428800)         -- 50 MB (Supabase Free cap); raise on paid plans
 on conflict (id) do nothing;
 
 -- Public bucket for logos (company + clients) and avatars
