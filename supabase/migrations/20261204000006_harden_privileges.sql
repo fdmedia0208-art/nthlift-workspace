@@ -13,3 +13,9 @@ revoke execute on function public.task_label(uuid), public.user_has_permission(u
 alter function public.touch_updated_at() set search_path = public;
 alter function public.task_submissions_guard() set search_path = public;
 alter function public.storage_task_id(text) set search_path = public;
+
+-- Signed-in users keep exactly the helpers that row-level security policies call.
+grant execute on function public.is_active_user(), public.has_permission(text), public.can_view_task(uuid),
+  public.can_manage_task(uuid), public.can_review_task(uuid), public.is_task_assignee(uuid, uuid),
+  public.leads_task_assignee(uuid), public.leads_profile(uuid), public.storage_task_id(text),
+  public.task_stats(timestamptz, timestamptz, boolean) to authenticated;
