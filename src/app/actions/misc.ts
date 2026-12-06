@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { getSession, can } from '@/lib/session';
 import type { ActionResult } from '@/lib/types';
-import { friendlyDbError } from '@/lib/utils';
+import { friendlyDbError, normalizePhone } from '@/lib/utils';
 
 /* ------------------------------------------------------------------ auth */
 export async function signOutAction() {
@@ -70,18 +70,20 @@ export async function updateMyProfileAction(input: z.input<typeof profileInput>)
   const parsed = profileInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const supabase = await createClient();
-  const { error } = await supabase.from('profiles').update({ ...parsed.data, avatar_url: parsed.data.avatar_url || null }).eq('id', session.userId);
+  const phone = normalizePhone(parsed.data.phone);
+  if (parsed.data.phone && !phone) return { ok: false, error: 'Enter the WhatsApp number with country code, e.g. +971 50 123 4567' };
+  const { error } = await supabase.from('profiles').update({ ...parsed.data, phone, avatar_url: parsed.data.avatar_url || null }).eq('id', session.userId);
   if (error) return { ok: false, error: friendlyDbError(error) };
   revalidatePath('/', 'layout');
   return { ok: true, message: 'Profile saved' };
 }
 
-export async function updateNotificationPrefsAction(prefs: { email: boolean; types: Record<string, boolean> }): Promise<ActionResult> {
+export async function updateNotificationPrefsAction(prefs: { email: boolean; push?: boolean; types: Record<string, boolean> }): Promise<ActionResult> {
   const session = await getSession();
   if (!session) return { ok: false, error: 'Please sign in again.' };
   const supabase = await createClient();
   const { error } = await supabase.from('profiles').update({
-    notification_prefs: { in_app: true, email: !!prefs.email, types: prefs.types },
+    notification_prefs: { in_app: true, email: !!prefs.email, push: prefs.push !== false, types: prefs.types },
   }).eq('id', session.userId);
   if (error) return { ok: false, error: friendlyDbError(error) };
   revalidatePath('/settings/profile');
@@ -153,4 +155,58 @@ export async function deleteClientAction(id: string): Promise<ActionResult> {
   if (error) return { ok: false, error: friendlyDbError(error) };
   revalidatePath('/clients', 'layout');
   return { ok: true, message: 'Client deleted' };
+}
+
+/* ------------------------------------------------------------------ phone push notifications */
+const pushSub = z.object({
+  endpoint: z.string().url().startsWith('https://'),
+  keys: z.object({ p256dh: z.string().min(10), auth: z.string().min(8) }),
+});
+
+export async function registerPushAction(sub: unknown, userAgent?: string): Promise<ActionResult> {
+  const session = await getSession();
+  if (!session) return { ok: false, error: 'Please sign in again.' };
+  const parsed = pushSub.safeParse(sub);
+  if (!parsed.success) return { ok: false, error: 'This browser returned an invalid notification subscription.' };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('register_push_subscription', {
+    p_endpoint: parsed.data.endpoint, p_p256dh: parsed.data.keys.p256dh, p_auth: parsed.data.keys.auth,
+    p_user_agent: userAgent?.slice(0, 300) ?? null,
+  });
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidatePath('/settings/profile');
+  return { ok: true, message: 'Notifications enabled on this device' };
+}
+
+export async function unregisterPushAction(endpoint: string): Promise<ActionResult> {
+  const session = await getSession();
+  if (!session) return { ok: false, error: 'Please sign in again.' };
+  const supabase = await createClient();
+  const { error } = await supabase.from('push_subscriptions').delete().eq('endpoint', endpoint);
+  if (error) return { ok: false, error: friendlyDbError(error) };
+  revalidatePath('/settings/profile');
+  return { ok: true, message: 'Notifications turned off on this device' };
+}
+
+export async function sendTestPushAction(): Promise<ActionResult> {
+  const session = await getSession();
+  if (!session) return { ok: false, error: 'Please sign in again.' };
+  const { sendPushToProfile } = await import('@/lib/push');
+  const r = await sendPushToProfile(session.userId, {
+    title: 'NthLift notifications are on',
+    body: 'New tasks, revisions and approvals will appear here.',
+    url: '/my-tasks',
+    tag: 'nthlift-test',
+  });
+  if ('error' in r && r.error) return { ok: false, error: r.error };
+  if (!r.sent) return { ok: false, error: 'No device is registered yet. Enable notifications first.' };
+  return { ok: true, message: `Test sent to ${r.sent} device${r.sent === 1 ? '' : 's'}` };
+}
+
+export async function getMyPushDevicesAction() {
+  const session = await getSession();
+  if (!session) return [];
+  const supabase = await createClient();
+  const { data } = await supabase.from('push_subscriptions').select('endpoint, user_agent, created_at').eq('profile_id', session.userId).order('created_at', { ascending: false });
+  return (data ?? []) as { endpoint: string; user_agent: string | null; created_at: string }[];
 }

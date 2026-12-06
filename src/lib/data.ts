@@ -117,7 +117,7 @@ export const getLookups = cache(async (userId: string) => {
     supabase.from('task_categories').select('*').eq('is_active', true).order('sort_order'),
     supabase.from('clients').select('id, name, logo_url, account_manager_id, brand_guidelines_url, reference_folder_url, contact_person')
       .eq('is_active', true).order('name'),
-    supabase.from('profiles').select('id, full_name, avatar_url, job_title, role_id').eq('is_active', true).order('full_name'),
+    supabase.from('profiles').select('id, full_name, avatar_url, job_title, role_id, phone').eq('is_active', true).order('full_name'),
     supabase.from('task_templates').select('*').order('name'),
     supabase.from('tasks').select('client_id').eq('created_by', userId).not('client_id', 'is', null)
       .order('created_at', { ascending: false }).limit(40),
@@ -130,7 +130,7 @@ export const getLookups = cache(async (userId: string) => {
   return {
     categories: (cats.data ?? []) as Category[],
     clients: (clients.data ?? []) as (Pick<Client, 'id' | 'name' | 'logo_url' | 'account_manager_id' | 'brand_guidelines_url' | 'reference_folder_url' | 'contact_person'>)[],
-    people: (people.data ?? []) as (PersonLite & { job_title: string | null; role_id: string })[],
+    people: (people.data ?? []) as (PersonLite & { job_title: string | null; role_id: string; phone: string | null })[],
     templates: (templates.data ?? []) as Template[],
     recentClientIds,
   };
@@ -144,7 +144,7 @@ export async function getTaskDetail(id: string) {
     .select(`*,
       client:clients(id, name, logo_url, brand_guidelines_url, reference_folder_url, contact_person),
       category:task_categories(id, name, color, icon, slug, field_schema, estimated_hours),
-      assignees:task_assignees(is_primary, assigned_at, profile:profiles!task_assignees_profile_id_fkey(${PERSON}, job_title)),
+      assignees:task_assignees(is_primary, assigned_at, profile:profiles!task_assignees_profile_id_fkey(${PERSON}, job_title, phone)),
       assigner:profiles!tasks_assigned_by_fkey(${PERSON}),
       creator:profiles!tasks_created_by_fkey(${PERSON})`)
     .eq('id', id)

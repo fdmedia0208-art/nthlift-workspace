@@ -72,3 +72,20 @@ export function toCsv(rows: (string | number | null | undefined)[][]) {
     }).join(','))
     .join('\n');
 }
+
+/** "+971 50 123 4567" / "00971501234567" -> "+971501234567"; null if it doesn't look international. */
+export function normalizePhone(input?: string | null): string | null {
+  if (!input) return null;
+  let d = input.trim().replace(/[^\d+]/g, '');
+  if (d.startsWith('00')) d = `+${d.slice(2)}`;
+  if (!d.startsWith('+')) return null;
+  const digits = d.slice(1).replace(/\D/g, '');
+  return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : null;
+}
+
+/** wa.me link that opens WhatsApp with a ready-to-send message (free, sent from the user's own WhatsApp). */
+export function whatsappLink(phone: string | null | undefined, text: string): string | null {
+  const p = normalizePhone(phone);
+  if (!p) return null;
+  return `https://wa.me/${p.slice(1)}?text=${encodeURIComponent(text)}`;
+}

@@ -11,6 +11,7 @@ import { HBarChart } from '@/components/charts';
 import { TaskCard } from '@/components/tasks/task-views';
 import { DeadlineBadge, PriorityBadge } from '@/components/task-badges';
 import type { TaskListItem } from '@/lib/types';
+import { PushPrompt } from '@/components/push-notifications';
 
 export const metadata = { title: 'Dashboard' };
 
@@ -67,6 +68,7 @@ async function ManagerDashboard({ session, sp }: { session: Session; sp: Record<
         description={`Workspace overview · counts are for tasks ${periodLabel}; overdue and due-today are live.`}
         actions={<PeriodFilter value={period} />}
       />
+      <PushPrompt />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatTile label="Total tasks" value={stats.total} href="/tasks" icon={<Layers className="h-4 w-4" />} sub={stats.drafts ? `+ ${stats.drafts} draft${stats.drafts > 1 ? 's' : ''}` : undefined} />
@@ -230,6 +232,7 @@ async function EmployeeDashboard({ session }: { session: Session }) {
   return (
     <div className="space-y-6">
       <PageHeader title={`Good ${greeting(session.tz)}, ${session.profile.full_name.split(' ')[0]}`} description="Your work at a glance." />
+      <PushPrompt />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <StatTile label="My open tasks" value={focus.count} href="/my-tasks" tone="info" />
         <StatTile label="Assigned today" value={stats.assigned_today} href="/my-tasks" />

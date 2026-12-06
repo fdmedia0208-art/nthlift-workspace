@@ -14,6 +14,7 @@ import { PRIORITIES, PRIORITY_META } from '@/lib/constants';
 import { deadlinePreset, zonedInputToIso, isoToZonedInput } from '@/lib/dates';
 import { uploadTaskFile } from '@/lib/upload';
 import { cn, linkProvider } from '@/lib/utils';
+import { taskWhatsappLink } from '@/lib/whatsapp';
 import type { QuickAssignPrefill } from '@/components/shell/app-context';
 
 interface Props {
@@ -164,9 +165,21 @@ export function TaskForm({ lookups, tz, canAssign, maxUploadMb, prefill, onDone,
         toast.error(`Task saved, but a file failed to upload: ${(err as Error).message}`, { id: t, duration: 8000 });
       }
     }
-    const who = people.find((p) => p.id === primary)?.full_name;
+    const person = people.find((p) => p.id === primary);
+    const who = person?.full_name;
+    const wa = mode === 'assigned' && person
+      ? taskWhatsappLink(person.phone, {
+          recipientName: person.full_name, taskNumber: res.data!.task_number, title: title.trim(), clientName: client?.name,
+          deadline: input.deadline, priority, taskId, tz,
+        })
+      : null;
     toast.success(mode === 'draft' ? `Draft #${res.data!.task_number} saved` : `Task #${res.data!.task_number} assigned${who ? ` to ${who}` : ''}`, {
-      action: { label: 'View', onClick: () => router.push(`/tasks/${taskId}`) },
+      description: mode === 'assigned' && person && !wa ? `Add ${person.full_name.split(' ')[0]}'s WhatsApp number in Settings → Users to message them in one tap.` : undefined,
+      action: wa
+        ? { label: 'Send on WhatsApp', onClick: () => window.open(wa, '_blank', 'noopener,noreferrer') }
+        : { label: 'View', onClick: () => router.push(`/tasks/${taskId}`) },
+      cancel: wa ? { label: 'View', onClick: () => router.push(`/tasks/${taskId}`) } : undefined,
+      duration: wa ? 12000 : undefined,
     });
     setSubmitting(null);
     router.refresh();

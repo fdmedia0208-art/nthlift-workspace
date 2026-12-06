@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getSession, can } from '@/lib/session';
 import type { ActionResult, PermissionKey } from '@/lib/types';
-import { friendlyDbError } from '@/lib/utils';
+import { friendlyDbError, normalizePhone } from '@/lib/utils';
 
 async function guard(perm: PermissionKey) {
   const session = await getSession();
@@ -221,6 +221,7 @@ const userUpdate = z.object({
   job_title: z.string().max(80).nullish(),
   full_name: z.string().trim().min(1).max(120).optional(),
   weekly_capacity_hours: z.number().min(1).max(168).nullish(),
+  phone: z.string().max(40).nullish(),
 });
 
 export async function updateUserAction(id: string, input: z.input<typeof userUpdate>): Promise<ActionResult> {
@@ -228,8 +229,14 @@ export async function updateUserAction(id: string, input: z.input<typeof userUpd
   if (!session) return denied;
   const parsed = userUpdate.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const patch = { ...parsed.data } as Record<string, unknown>;
+  if (parsed.data.phone !== undefined) {
+    const phone = normalizePhone(parsed.data.phone);
+    if (parsed.data.phone && !phone) return { ok: false, error: 'Enter the WhatsApp number with country code, e.g. +971 50 123 4567' };
+    patch.phone = phone;
+  }
   const supabase = await createClient();
-  const { error } = await supabase.from('profiles').update(parsed.data).eq('id', id);
+  const { error } = await supabase.from('profiles').update(patch).eq('id', id);
   if (error) return { ok: false, error: friendlyDbError(error) };
   // keep the auth record in sync so a deactivated user cannot sign in
   const admin = createAdminClient();

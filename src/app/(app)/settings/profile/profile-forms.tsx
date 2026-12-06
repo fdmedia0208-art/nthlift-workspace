@@ -6,6 +6,7 @@ import { Avatar, Button, Card, CardHeader, Checkbox, Field, Input } from '@/comp
 import { changePasswordAction, updateMyProfileAction, updateNotificationPrefsAction } from '@/app/actions/misc';
 import { uploadBrandingImage } from '@/lib/upload';
 import { NOTIFICATION_TYPES, ROLE_LABELS } from '@/lib/constants';
+import { PushSettingsCard } from '@/components/push-notifications';
 import type { Profile } from '@/lib/types';
 
 export function ProfileForms({ profile, isManager, emailAllowed }: { profile: Profile; isManager: boolean; emailAllowed: boolean }) {
@@ -37,10 +38,12 @@ export function ProfileForms({ profile, isManager, emailAllowed }: { profile: Pr
           </div>
           <Field label="Full name"><Input value={p.full_name} onChange={(e) => setP({ ...p, full_name: e.target.value })} /></Field>
           <Field label="Job title"><Input value={p.job_title} onChange={(e) => setP({ ...p, job_title: e.target.value })} placeholder="e.g. Video Editor" /></Field>
-          <Field label="Phone"><Input value={p.phone} onChange={(e) => setP({ ...p, phone: e.target.value })} /></Field>
+          <Field label="WhatsApp number" hint="With country code, e.g. +971 50 123 4567. Managers use it to message you about tasks."><Input type="tel" inputMode="tel" value={p.phone} onChange={(e) => setP({ ...p, phone: e.target.value })} placeholder="+971 50 123 4567" /></Field>
         </div>
         <div className="flex justify-end border-t border-border px-5 py-3"><Button loading={busy === 'profile'} onClick={() => run('profile', () => updateMyProfileAction(p))}>Save profile</Button></div>
       </Card>
+
+      <PushSettingsCard />
 
       <Card>
         <CardHeader title="Notifications" description="In-app notifications are always on; turn off the types you don’t need." />

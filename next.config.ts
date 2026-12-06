@@ -4,10 +4,17 @@ const supabaseHost = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  serverExternalPackages: ['web-push'],
   experimental: { serverActions: { bodySizeLimit: '4mb' } },
   images: supabaseHost ? { remotePatterns: [{ protocol: 'https', hostname: supabaseHost }] } : undefined,
   async headers() {
     return [{
+      source: '/sw.js',
+      headers: [
+        { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
+        { key: 'Service-Worker-Allowed', value: '/' },
+      ],
+    }, {
       source: '/(.*)',
       headers: [
         { key: 'X-Frame-Options', value: 'DENY' },

@@ -5,6 +5,7 @@ import { periodRange } from '@/lib/dates';
 import { PAGE_SIZE } from '@/lib/constants';
 import { Card, EmptyState, PageHeader } from '@/components/ui/primitives';
 import { Pagination, SegmentedLinks, TaskCard } from '@/components/tasks/task-views';
+import { PushPrompt } from '@/components/push-notifications';
 
 export const metadata = { title: 'My Tasks' };
 
@@ -22,6 +23,7 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
   return (
     <div>
       <PageHeader title="My Tasks" description="Everything assigned to you. Start, update, upload and comment right from each card." />
+      <div className="mb-4"><PushPrompt /></div>
       <div className="mb-4">
         <SegmentedLinks param="filter" value={sp.status ? '__' : filter} items={[
           { value: '', label: 'All open' }, { value: 'today', label: 'Today' }, { value: 'upcoming', label: 'Upcoming' },

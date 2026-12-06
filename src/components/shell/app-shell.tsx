@@ -14,7 +14,8 @@ import { Avatar, Button, Kbd } from '@/components/ui/primitives';
 import { Dialog, DialogContent, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, Popover, PopoverContent, PopoverTrigger } from '@/components/ui/overlays';
 import { TaskForm } from '@/components/tasks/task-form';
 import { StatusBadge } from '@/components/task-badges';
-import { listNotificationsAction, markNotificationsReadAction, searchAction, signOutAction } from '@/app/actions/misc';
+import { listNotificationsAction, markNotificationsReadAction, searchAction, signOutAction, unregisterPushAction } from '@/app/actions/misc';
+import { registerServiceWorker, unsubscribeThisDevice } from '@/lib/push-client';
 import { createClient } from '@/lib/supabase/client';
 import type { Lookups } from '@/lib/data';
 import type { Notification, PermissionKey, TaskStatus } from '@/lib/types';
@@ -60,6 +61,7 @@ export function AppShell({ session, lookups, unread, reviewCount, children }: {
   }, [canCreate, openQuickAssign]);
 
   React.useEffect(() => { setMobileOpen(false); }, [pathname]);
+  React.useEffect(() => { registerServiceWorker().catch(() => undefined); }, []);
 
   const nav: NavItem[] = [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -179,7 +181,7 @@ export function AppShell({ session, lookups, unread, reviewCount, children }: {
                   <DropdownMenuItem onSelect={() => router.push('/settings/profile')}><UserCircle2 className="h-4 w-4" /> Profile & notifications</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => router.push('/notifications')}><Bell className="h-4 w-4" /> All notifications</DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem danger onSelect={() => signOutAction()}><LogOut className="h-4 w-4" /> Sign out</DropdownMenuItem>
+                  <DropdownMenuItem danger onSelect={async () => { try { const ep = await unsubscribeThisDevice(); if (ep) await unregisterPushAction(ep); } catch { /* ignore */ } await signOutAction(); }}><LogOut className="h-4 w-4" /> Sign out</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>

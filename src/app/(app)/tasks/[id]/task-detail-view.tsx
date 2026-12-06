@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, Building2, Copy, ExternalLink, FolderOpen, MoreHorizontal, Pencil, Play, Send, Trash2, Upload, Users, History, Lock,
+  ArrowLeft, Building2, Copy, ExternalLink, FolderOpen, MoreHorizontal, Pencil, Play, Send, Trash2, Upload, Users, History, Lock, MessageCircle,
 } from 'lucide-react';
+import { taskWhatsappLink } from '@/lib/whatsapp';
 import { Avatar, Badge, Button, Card, CardHeader, Field, Input, Select, Textarea } from '@/components/ui/primitives';
 import {
   Combobox, ConfirmDialog, Dialog, DialogBody, DialogContent, DialogFooter, DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -27,7 +28,7 @@ export function TaskDetailView({ detail, canManage, canReview, tz }: { detail: T
   const router = useRouter();
   const { session, can, lookups, openQuickAssign } = useApp();
   const { task, attachments, submissions, comments, activity, revisions } = detail;
-  const assignees = (task.assignees as { is_primary: boolean; profile: PersonLite & { job_title?: string | null } }[])
+  const assignees = (task.assignees as { is_primary: boolean; profile: PersonLite & { job_title?: string | null; phone?: string | null } }[])
     .filter((a) => a.profile).sort((a, b) => Number(b.is_primary) - Number(a.is_primary));
   const assigneeIds = assignees.map((a) => a.profile.id);
   const isAssignee = assigneeIds.includes(session.userId);
@@ -190,6 +191,20 @@ export function TaskDetailView({ detail, canManage, canReview, tz }: { detail: T
                       <Avatar name={a.profile.full_name} src={a.profile.avatar_url} size={26} className="ring-0" />
                       <span className="font-medium text-slate-800">{a.profile.full_name}</span>
                       <span className="text-xs text-slate-400">{a.is_primary ? 'Owner' : 'Collaborator'}</span>
+                      {(canManage || canReview) && a.profile.id !== session.userId && (() => {
+                        const wa = taskWhatsappLink(a.profile.phone, {
+                          recipientName: a.profile.full_name, taskNumber: task.task_number, title: task.title, clientName: task.client?.name,
+                          deadline: task.deadline, priority: task.priority, taskId: task.id, tz,
+                        });
+                        return wa ? (
+                          <a href={wa} target="_blank" rel="noopener noreferrer" title={`Send on WhatsApp to ${a.profile.full_name}`}
+                            className="ml-auto inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100">
+                            <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                          </a>
+                        ) : (
+                          <span className="ml-auto text-[11px] text-slate-400" title="Add their WhatsApp number in Settings → Users">No WhatsApp no.</span>
+                        );
+                      })()}
                     </div>
                   ))}
                 </dd>

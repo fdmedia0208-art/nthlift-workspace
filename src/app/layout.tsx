@@ -8,6 +8,9 @@ export const metadata: Metadata = {
   title: { default: 'NthLift Workspace', template: '%s · NthLift' },
   description: 'Creative task assignment and project management for the NthLift team.',
   robots: { index: false, follow: false },
+  applicationName: 'NthLift',
+  appleWebApp: { capable: true, title: 'NthLift', statusBarStyle: 'black-translucent' },
+  icons: { icon: '/icon-192.png', apple: '/apple-touch-icon.png' },
 };
 
 export const viewport: Viewport = { themeColor: '#0B1F4B', width: 'device-width', initialScale: 1 };

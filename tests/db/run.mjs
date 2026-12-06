@@ -286,6 +286,27 @@ ok(!!(await fails(owner, `update profiles set role_id = 'employee' where id = $1
 const purge = (await as(owner, `select purge_demo_data() r`)).rows[0].r;
 ok(purge.tasks_deleted === 0, 'purge_demo_data only removes rows flagged as demo');
 
+
+// ------------------------------------------------------------------ Push notifications
+section('Push notifications');
+const ep = 'https://fcm.googleapis.com/fcm/send/test-endpoint-1';
+await as(editor, `select register_push_subscription($1, 'p256dh-key-value-xyz', 'auth-key-1', 'test-agent')`, [ep]);
+ok((await as(editor, `select count(*)::int c from push_subscriptions`)).rows[0].c === 1, 'employee registered this device');
+ok((await as(designer, `select count(*)::int c from push_subscriptions`)).rows[0].c === 0, 'other employees cannot see that subscription');
+ok(!!(await fails(editor, `insert into push_subscriptions (profile_id, endpoint, p256dh, auth) values ($1, 'https://x.test/e', 'k', 'a')`, [designer])),
+  'cannot register a device for someone else directly');
+ok(!!(await fails(editor, `select register_push_subscription('http://insecure.test', 'k123456789', 'a12345678')`)), 'non-https endpoints are rejected');
+await as(designer, `select register_push_subscription($1, 'p256dh-key-value-xyz', 'auth-key-2', 'shared phone')`, [ep]);
+const owner2 = (await sys(`select profile_id from push_subscriptions where endpoint = $1`, [ep])).rows[0].profile_id;
+ok(owner2 === designer, 'a shared phone moves to whoever signed in last');
+const before2 = (await sys(`select count(*)::int c from notifications where recipient_id = $1`, [designer])).rows[0].c;
+await as(manager, `insert into task_comments (task_id, author_id, body, kind) values ($1, $2, 'Looks good, small fix', 'feedback')`, [late, manager]);
+ok((await sys(`select count(*)::int c from notifications where recipient_id = $1`, [designer])).rows[0].c === before2 + 1,
+  'notifications still created when push is not available (webhook never blocks)');
+ok(!!(await fails(editor, `select get_push_config()`)), 'signing key is not readable by signed-in users');
+await as(designer, `delete from push_subscriptions where endpoint = $1`, [ep]);
+ok((await sys(`select count(*)::int c from push_subscriptions`)).rows[0].c === 0, 'user can turn notifications off (delete own device)');
+
 console.log(results.join('\n'));
 console.log(`\n${passed} passed, ${failed} failed`);
 await db.end();

@@ -35,10 +35,10 @@ export function UsersManager({ users, roles, teams, members, isSuperAdmin, selfI
       <Card>
         <CardHeader title={`People (${users.length})`} description="Roles decide what each person can see and do." action={<Button size="sm" onClick={() => setCreateOpen(true)}><UserPlus className="h-4 w-4" /> Add user</Button>} />
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-sm">
+          <table className="w-full min-w-[900px] text-sm">
             <thead><tr className="border-b border-border text-left text-xs text-slate-500">
               <th className="px-5 py-2 font-medium">Name</th><th className="px-3 py-2 font-medium">Role</th><th className="px-3 py-2 font-medium">Job title</th>
-              <th className="px-3 py-2 font-medium">Capacity (h/wk)</th><th className="px-3 py-2 font-medium">Status</th><th className="w-12" />
+              <th className="px-3 py-2 font-medium">WhatsApp no.</th><th className="px-3 py-2 font-medium">Capacity (h/wk)</th><th className="px-3 py-2 font-medium">Status</th><th className="w-12" />
             </tr></thead>
             <tbody>
               {users.map((u) => (
@@ -52,6 +52,7 @@ export function UsersManager({ users, roles, teams, members, isSuperAdmin, selfI
                     )}
                   </td>
                   <td className="px-3 py-2.5"><InlineText value={u.job_title ?? ''} onSave={(v) => update(u.id, { job_title: v || null })} /></td>
+                  <td className="px-3 py-2.5"><InlineText value={u.phone ?? ''} type="tel" placeholder="+971…" onSave={(v) => update(u.id, { phone: v || null })} /></td>
                   <td className="px-3 py-2.5"><InlineText value={u.weekly_capacity_hours?.toString() ?? ''} type="number" placeholder="default" onSave={(v) => update(u.id, { weekly_capacity_hours: v ? Number(v) : null })} /></td>
                   <td className="px-3 py-2.5">{u.is_active ? <Badge className="bg-emerald-50 text-emerald-700 ring-emerald-200">Active</Badge> : <Badge className="bg-slate-100 text-slate-600 ring-slate-200">Deactivated</Badge>}</td>
                   <td className="px-2">
