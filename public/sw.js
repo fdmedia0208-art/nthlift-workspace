@@ -1,6 +1,24 @@
 /* NthLift Workspace service worker — shows task notifications on this device. */
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+const OFFLINE_CACHE = 'nthlift-offline-v1';
+const OFFLINE_ASSETS = ['/offline.html', '/icon-192.png'];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(OFFLINE_CACHE).then((c) => c.addAll(OFFLINE_ASSETS)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k.startsWith('nthlift-offline-') && k !== OFFLINE_CACHE).map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
+});
+
+// Pages always come fresh from the network (live task data); only when the
+// network is down do we show the offline screen.
+self.addEventListener('fetch', (event) => {
+  if (event.request.mode !== 'navigate') return;
+  event.respondWith(fetch(event.request).catch(async () => (await caches.match('/offline.html')) || Response.error()));
+});
 
 self.addEventListener('push', (event) => {
   let data = {};

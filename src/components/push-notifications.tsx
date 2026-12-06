@@ -5,6 +5,7 @@ import { BellRing, BellOff, Share, PlusSquare, Smartphone, X } from 'lucide-reac
 import { Button, Card, CardHeader } from '@/components/ui/primitives';
 import { registerPushAction, sendTestPushAction, unregisterPushAction } from '@/app/actions/misc';
 import { currentSubscription, pushSupport, subscribeThisDevice, unsubscribeThisDevice, type PushSupport } from '@/lib/push-client';
+import { detectPlatform, isStandalone } from '@/lib/install';
 
 function useDevicePush() {
   const [support, setSupport] = React.useState<PushSupport | null>(null);
@@ -54,15 +55,15 @@ function useDevicePush() {
 function IosInstallSteps() {
   return (
     <ol className="space-y-2 text-sm text-slate-700">
-      <li className="flex gap-2"><span className="font-semibold">1.</span> Open this site in <b>Safari</b>.</li>
-      <li className="flex gap-2"><span className="font-semibold">2.</span> Tap <Share className="inline h-4 w-4" /> <b>Share</b>, then <PlusSquare className="inline h-4 w-4" /> <b>Add to Home Screen</b>.</li>
-      <li className="flex gap-2"><span className="font-semibold">3.</span> Open <b>NthLift</b> from your home screen, sign in, and come back here to turn notifications on.</li>
+      <li className="flex gap-2"><span className="font-semibold">1.</span><span>Open this site in <b>Safari</b>.</span></li>
+      <li className="flex gap-2"><span className="font-semibold">2.</span><span>Tap <Share className="inline h-4 w-4 -translate-y-px" /> <b>Share</b>, then <PlusSquare className="inline h-4 w-4 -translate-y-px" /> <b>Add to Home Screen</b>.</span></li>
+      <li className="flex gap-2"><span className="font-semibold">3.</span><span>Open <b>NthLift</b> from your home screen, sign in, and come back here to turn notifications on.</span></li>
     </ol>
   );
 }
 
 /** Settings card: enable / disable / test on the current device. */
-export function PushSettingsCard() {
+export function PushSettingsCard({ footnote = 'Turn it on separately on each phone or computer you use. Choose which alerts you get under Notifications above.' }: { footnote?: string }) {
   const { support, enabled, busy, enable, disable } = useDevicePush();
   const [testing, setTesting] = React.useState(false);
   return (
@@ -91,7 +92,7 @@ export function PushSettingsCard() {
             )}
           </div>
         )}
-        <p className="text-xs text-slate-500">Turn it on separately on each phone or computer you use. Choose which alerts you get under Notifications above.</p>
+        <p className="text-xs text-slate-500">{footnote}</p>
       </div>
     </Card>
   );
@@ -104,18 +105,17 @@ export function PushPrompt() {
   React.useEffect(() => {
     try { setHidden(localStorage.getItem('nthlift-push-prompt') === 'dismissed'); } catch { setHidden(false); }
   }, []);
-  if (hidden || enabled || support === null || support === 'unsupported') return null;
+  if (hidden || enabled || support === null || support === 'unsupported' || support === 'ios-needs-install') return null;
+  if (detectPlatform() !== 'desktop' && !isStandalone()) return null; // phones: install the app first
   const dismiss = () => { setHidden(true); try { localStorage.setItem('nthlift-push-prompt', 'dismissed'); } catch { /* ignore */ } };
   return (
     <div className="card flex flex-wrap items-start gap-3 border-navy-200 bg-navy-50/60 px-4 py-3">
       <BellRing className="mt-0.5 h-5 w-5 shrink-0 text-navy-700" />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-navy-900">Get task alerts on this {support === 'ios-needs-install' ? 'iPhone' : 'device'}</p>
-        {support === 'ios-needs-install'
-          ? <div className="mt-2"><IosInstallSteps /></div>
-          : <p className="text-sm text-slate-600">A pop-up the moment a task is assigned to you — free, no app store.</p>}
+        <p className="text-sm font-semibold text-navy-900">Turn on task alerts</p>
+        <p className="text-sm text-slate-600">A pop-up the moment a task is assigned to you.</p>
       </div>
-      {support === 'supported' && <Button size="sm" loading={busy} onClick={enable}>Turn on</Button>}
+      <Button size="sm" loading={busy} onClick={enable}>Turn on</Button>
       <button onClick={dismiss} className="rounded p-1 text-slate-400 hover:bg-white hover:text-slate-700" aria-label="Dismiss"><X className="h-4 w-4" /></button>
     </div>
   );

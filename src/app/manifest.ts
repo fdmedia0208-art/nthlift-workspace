@@ -5,6 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'NthLift Workspace',
     short_name: 'NthLift',
     description: 'Creative task assignment and project management for the NthLift team.',
+    id: '/',
     start_url: '/dashboard',
     scope: '/',
     display: 'standalone',

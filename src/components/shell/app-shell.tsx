@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Command } from 'cmdk';
 import {
   LayoutDashboard, ListTodo, ListChecks, Zap, Building2, Users, CalendarDays, ClipboardCheck, BarChart3, Settings,
-  Bell, Search, Plus, Menu, X, LogOut, UserCircle2, CheckCheck, FileText,
+  Bell, Search, Plus, Menu, X, LogOut, UserCircle2, CheckCheck, FileText, Smartphone,
 } from 'lucide-react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { AppProvider, type ClientSession, type QuickAssignPrefill } from './app-context';
@@ -115,6 +115,9 @@ export function AppShell({ session, lookups, unread, reviewCount, children }: {
         })}
       </nav>
       <div className="border-t border-white/10 p-3">
+        <Link href="/install" className="mb-2 flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-navy-200 hover:bg-white/6 hover:text-white">
+          <Smartphone className="h-[18px] w-[18px]" /> Install app on phone
+        </Link>
         <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
           <Avatar name={session.profile.full_name} src={session.profile.avatar_url} size={32} className="ring-navy-700" />
           <div className="min-w-0 flex-1">
@@ -180,6 +183,7 @@ export function AppShell({ session, lookups, unread, reviewCount, children }: {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => router.push('/settings/profile')}><UserCircle2 className="h-4 w-4" /> Profile & notifications</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => router.push('/notifications')}><Bell className="h-4 w-4" /> All notifications</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => router.push('/install')}><Smartphone className="h-4 w-4" /> Install app on phone</DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem danger onSelect={async () => { try { const ep = await unsubscribeThisDevice(); if (ep) await unregisterPushAction(ep); } catch { /* ignore */ } await signOutAction(); }}><LogOut className="h-4 w-4" /> Sign out</DropdownMenuItem>
                 </DropdownMenuContent>
