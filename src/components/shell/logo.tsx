@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { MARK_PATH, MARK_VIEWBOX } from './brand-mark';
 
 export function Logo({ name = 'NthLift', logoUrl, className, light }: { name?: string; logoUrl?: string | null; className?: string; light?: boolean }) {
   return (
@@ -7,10 +8,11 @@ export function Logo({ name = 'NthLift', logoUrl, className, light }: { name?: s
         // eslint-disable-next-line @next/next/no-img-element
         <img src={logoUrl} alt={name} className="h-8 w-8 rounded-lg object-contain" />
       ) : (
-        <svg viewBox="0 0 64 64" className="h-8 w-8 shrink-0" aria-hidden>
-          <rect width="64" height="64" rx="14" fill={light ? '#FFFFFF' : '#0B1F4B'} />
-          <path d="M18 46V18h6l16 18V18h6v28h-6L24 28v18z" fill={light ? '#0B1F4B' : '#FFFFFF'} />
-        </svg>
+        <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white', !light && 'ring-1 ring-slate-200')}>
+          <svg viewBox={MARK_VIEWBOX} className="h-[22px] w-[22px]" aria-hidden>
+            <path d={MARK_PATH} fill="#000" />
+          </svg>
+        </span>
       )}
       <div className="leading-tight">
         <div className={cn('text-[15px] font-semibold tracking-tight', light ? 'text-white' : 'text-navy-900')}>{name}</div>

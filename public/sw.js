@@ -1,5 +1,5 @@
 /* NthLift Workspace service worker — shows task notifications on this device. */
-const OFFLINE_CACHE = 'nthlift-offline-v1';
+const OFFLINE_CACHE = 'nthlift-offline-v2';
 const OFFLINE_ASSETS = ['/offline.html', '/icon-192.png'];
 
 self.addEventListener('install', (event) => {
