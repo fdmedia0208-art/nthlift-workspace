@@ -9,6 +9,7 @@ import { CategoryBadge, DeadlineBadge, PriorityBadge, StatusBadge } from '@/comp
 import { useApp } from '@/components/shell/app-context';
 import { RevisionDialog, StatusMenu, TaskQuickActions, allowedTransitions, useTaskPermissions, type TaskRef } from './task-actions';
 import { changeStatusAction } from '@/app/actions/tasks';
+import { DeleteTaskButton } from './delete-task-button';
 import { PRIORITIES, PRIORITY_META, STATUSES, STATUS_META } from '@/lib/constants';
 import type { TaskListItem, TaskStatus } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -31,6 +32,7 @@ export function TaskCard({ task, showActions = true }: { task: TaskListItem; sho
   return (
     <div className={cn('card group flex flex-col gap-3 p-4 transition-shadow hover:shadow-md', task.priority === 'urgent' && 'border-l-4 border-l-red-500')}>
       <div className="flex items-start justify-between gap-3">
+        <DeleteTaskButton task={task} className="-ml-1.5 -mt-0.5" />
         <Link href={`/tasks/${task.id}`} className="min-w-0 flex-1">
           <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
             <span className="font-mono">#{task.task_number}</span>
@@ -57,7 +59,8 @@ export function TaskCard({ task, showActions = true }: { task: TaskListItem; sho
 
 /* ------------------------------------------------------------------ table (managers) */
 export function TaskTable({ tasks, emptyText = 'No tasks match these filters.' }: { tasks: TaskListItem[]; emptyText?: string }) {
-  const { session } = useApp();
+  const { session, can } = useApp();
+  const canDelete = can('tasks.delete');
   if (!tasks.length) return <EmptyState icon={<Inbox className="h-5 w-5" />} title={emptyText} />;
   return (
     <>
@@ -65,7 +68,8 @@ export function TaskTable({ tasks, emptyText = 'No tasks match these filters.' }
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs font-medium text-slate-500">
-              <th className="px-4 py-2.5 font-medium">Task</th>
+              {canDelete && <th className="w-10 py-2.5 pl-3"><span className="sr-only">Delete</span></th>}
+              <th className={cn('py-2.5 font-medium', canDelete ? 'px-2' : 'px-4')}>Task</th>
               <th className="px-3 py-2.5 font-medium">Client</th>
               <th className="px-3 py-2.5 font-medium">Assignees</th>
               <th className="px-3 py-2.5 font-medium">Deadline</th>
@@ -76,7 +80,8 @@ export function TaskTable({ tasks, emptyText = 'No tasks match these filters.' }
           <tbody>
             {tasks.map((t) => (
               <tr key={t.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/70">
-                <td className="max-w-[360px] px-4 py-2.5">
+                {canDelete && <td className="w-10 py-2.5 pl-3"><DeleteTaskButton task={t} /></td>}
+                <td className={cn('max-w-[360px] py-2.5', canDelete ? 'px-2' : 'px-4')}>
                   <Link href={`/tasks/${t.id}`} className="block">
                     <div className="truncate font-medium text-slate-900 hover:text-navy-800">{t.title}</div>
                     <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500"><span className="font-mono">#{t.task_number}</span><CategoryBadge category={t.category} /></div>
@@ -94,7 +99,9 @@ export function TaskTable({ tasks, emptyText = 'No tasks match these filters.' }
       </div>
       <ul className="divide-y divide-slate-100 md:hidden">
         {tasks.map((t) => (
-          <li key={t.id} className="px-4 py-3">
+          <li key={t.id} className="flex gap-2 px-4 py-3">
+            {canDelete && <DeleteTaskButton task={t} className="-ml-1.5" />}
+            <div className="min-w-0 flex-1">
             <Link href={`/tasks/${t.id}`} className="block">
               <div className="flex items-start justify-between gap-2">
                 <span className="font-medium text-slate-900">{t.title}</span>
@@ -106,6 +113,7 @@ export function TaskTable({ tasks, emptyText = 'No tasks match these filters.' }
               <StatusMenu task={toRef(t)} />
               <DeadlineBadge deadline={t.deadline} status={t.status} tz={session.tz} />
               <AvatarStack people={people(t)} size={22} />
+            </div>
             </div>
           </li>
         ))}
@@ -178,7 +186,10 @@ export function KanbanBoard({ tasks }: { tasks: TaskListItem[] }) {
                     onDragEnd={() => { setDragging(null); setOver(null); }}
                     className={cn('cursor-grab rounded-lg border border-slate-200 bg-white p-3 shadow-xs active:cursor-grabbing', t.priority === 'urgent' && 'border-l-4 border-l-red-500')}
                   >
-                    <Link href={`/tasks/${t.id}`} className="line-clamp-2 text-sm font-medium text-slate-900 hover:text-navy-800" draggable={false}>{t.title}</Link>
+                    <div className="flex items-start gap-1">
+                      <DeleteTaskButton task={t} size="sm" className="-mt-0.5 -ml-1" />
+                      <Link href={`/tasks/${t.id}`} className="line-clamp-2 min-w-0 flex-1 text-sm font-medium text-slate-900 hover:text-navy-800" draggable={false}>{t.title}</Link>
+                    </div>
                     <div className="mt-1 truncate text-xs text-slate-500">#{t.task_number} · {t.client?.name ?? 'No client'}</div>
                     <div className="mt-2.5 flex items-center justify-between gap-2">
                       <DeadlineBadge deadline={t.deadline} status={statusOf(t)} tz={session.tz} />

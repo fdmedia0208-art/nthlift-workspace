@@ -9,6 +9,7 @@ import { Avatar, Card, CardHeader, EmptyState, PageHeader } from '@/components/u
 import { StatTile, PeriodFilter, WorkloadBar } from '@/components/dashboard-bits';
 import { HBarChart } from '@/components/charts';
 import { TaskCard } from '@/components/tasks/task-views';
+import { DeleteTaskButton } from '@/components/tasks/delete-task-button';
 import { DeadlineBadge, PriorityBadge } from '@/components/task-badges';
 import type { TaskListItem } from '@/lib/types';
 import { PushPrompt } from '@/components/push-notifications';
@@ -98,7 +99,8 @@ async function ManagerDashboard({ session, sp }: { session: Session; sp: Record<
               <ul className="space-y-1.5">
                 {recent.map((t: { id: string; task_number: number; title: string; assigned_at: string }) => (
                   <li key={t.id} className="flex items-center justify-between gap-3 text-sm">
-                    <Link href={`/tasks/${t.id}`} className="min-w-0 truncate text-slate-800 hover:text-navy-800"><span className="mr-1.5 font-mono text-xs text-slate-400">#{t.task_number}</span>{t.title}</Link>
+                    <DeleteTaskButton task={t} size="sm" className="-ml-1.5 -mr-1.5" />
+                    <Link href={`/tasks/${t.id}`} className="min-w-0 flex-1 truncate text-slate-800 hover:text-navy-800"><span className="mr-1.5 font-mono text-xs text-slate-400">#{t.task_number}</span>{t.title}</Link>
                     <span className="shrink-0 text-xs text-slate-400">{timeAgo(t.assigned_at)}</span>
                   </li>
                 ))}
@@ -187,8 +189,9 @@ function PriorityList({ title, tasks, tz, more, href, tone, icon }: {
       {tasks.length === 0 ? <p className="text-sm text-slate-400">Nothing here</p> : (
         <ul className="space-y-2">
           {tasks.slice(0, 4).map((t) => (
-            <li key={t.id}>
-              <Link href={`/tasks/${t.id}`} className="block rounded-lg px-2 py-1.5 -mx-2 hover:bg-slate-50">
+            <li key={t.id} className="-mx-2 flex items-start gap-1">
+              <DeleteTaskButton task={t} size="sm" className="mt-1.5" />
+              <Link href={`/tasks/${t.id}`} className="block min-w-0 flex-1 rounded-lg px-2 py-1.5 hover:bg-slate-50">
                 <div className="truncate text-sm font-medium text-slate-800">{t.title}</div>
                 <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
                   <DeadlineBadge deadline={t.deadline} status={t.status} tz={tz} />

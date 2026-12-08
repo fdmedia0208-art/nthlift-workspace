@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { DeleteTaskButton } from '@/components/tasks/delete-task-button';
 import { ClipboardCheck, ExternalLink } from 'lucide-react';
 import { requirePermission } from '@/lib/session';
 import { createClient } from '@/lib/supabase/server';
@@ -64,6 +65,8 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
             return (
               <Card key={s.id} className="overflow-hidden">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border bg-slate-50/60 px-5 py-3.5">
+                  <div className="flex min-w-0 items-start gap-1.5">
+                  <DeleteTaskButton task={s.task} className="-ml-1.5" />
                   <div className="min-w-0">
                     <Link href={`/tasks/${s.task.id}`} className="inline-flex items-center gap-1.5 font-semibold text-slate-900 hover:text-navy-800">
                       <span className="font-mono text-xs text-slate-400">#{s.task.task_number}</span>{s.task.title}<ExternalLink className="h-3.5 w-3.5 text-slate-400" />
@@ -75,6 +78,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
                       <span>Submitted {fmt(s.created_at, session.tz, 'dd MMM, HH:mm')}</span>
                       {s.task.revision_count > 0 && <span className="text-orange-700">Revision round {s.task.revision_count}</span>}
                     </div>
+                  </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <PriorityBadge priority={s.task.priority} />
