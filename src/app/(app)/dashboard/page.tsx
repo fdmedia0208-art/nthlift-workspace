@@ -99,9 +99,9 @@ async function ManagerDashboard({ session, sp }: { session: Session; sp: Record<
               <ul className="space-y-1.5">
                 {recent.map((t: { id: string; task_number: number; title: string; assigned_at: string }) => (
                   <li key={t.id} className="flex items-center justify-between gap-3 text-sm">
-                    <DeleteTaskButton task={t} size="sm" className="-ml-1.5 -mr-1.5" />
                     <Link href={`/tasks/${t.id}`} className="min-w-0 flex-1 truncate text-slate-800 hover:text-navy-800"><span className="mr-1.5 font-mono text-xs text-slate-400">#{t.task_number}</span>{t.title}</Link>
                     <span className="shrink-0 text-xs text-slate-400">{timeAgo(t.assigned_at)}</span>
+                    <DeleteTaskButton task={t} size="sm" className="-ml-1.5 -mr-1" />
                   </li>
                 ))}
               </ul>
@@ -190,7 +190,6 @@ function PriorityList({ title, tasks, tz, more, href, tone, icon }: {
         <ul className="space-y-2">
           {tasks.slice(0, 4).map((t) => (
             <li key={t.id} className="-mx-2 flex items-start gap-1">
-              <DeleteTaskButton task={t} size="sm" className="mt-1.5" />
               <Link href={`/tasks/${t.id}`} className="block min-w-0 flex-1 rounded-lg px-2 py-1.5 hover:bg-slate-50">
                 <div className="truncate text-sm font-medium text-slate-800">{t.title}</div>
                 <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
@@ -199,6 +198,7 @@ function PriorityList({ title, tasks, tz, more, href, tone, icon }: {
                   <span className="truncate">{t.assignees.find((a) => a.is_primary)?.profile?.full_name}</span>
                 </div>
               </Link>
+              <DeleteTaskButton task={t} size="sm" className="mt-1.5" />
             </li>
           ))}
         </ul>
