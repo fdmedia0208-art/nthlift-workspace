@@ -60,7 +60,7 @@ export async function createTaskAction(input: TaskInput): Promise<ActionResult<{
   return { ok: true, data: { id: data as string, task_number: t?.task_number ?? 0 } };
 }
 
-export async function bulkCreateTasksAction(rows: TaskInput[]): Promise<ActionResult<{ created: number; failed: { index: number; error: string }[] }>> {
+export async function bulkCreateTasksAction(rows: TaskInput[]): Promise<ActionResult<{ created: number; failed: { index: number; error: string }[]; tasks: { index: number; id: string; task_number: number }[] }>> {
   const session = await getSession();
   if (!session) return { ok: false, error: 'Please sign in again.' };
   if (!can(session, 'tasks.assign')) return { ok: false, error: 'You do not have permission to assign tasks.' };
@@ -69,16 +69,22 @@ export async function bulkCreateTasksAction(rows: TaskInput[]): Promise<ActionRe
   const supabase = await createClient();
   let created = 0;
   const failed: { index: number; error: string }[] = [];
+  const made: { index: number; id: string }[] = [];
   for (let i = 0; i < rows.length; i++) {
     const parsed = taskInput.safeParse({ ...rows[i], status: 'assigned' });
     if (!parsed.success) { failed.push({ index: i, error: firstIssue(parsed.error) }); continue; }
     if (!parsed.data.deadline) { failed.push({ index: i, error: 'Deadline is required' }); continue; }
-    const { error } = await supabase.rpc('create_task', { p: parsed.data });
+    const { data, error } = await supabase.rpc('create_task', { p: parsed.data });
     if (error) failed.push({ index: i, error: friendlyDbError(error) });
-    else created++;
+    else { created++; made.push({ index: i, id: data as string }); }
+  }
+  const numbers = new Map<string, number>();
+  if (made.length) {
+    const { data } = await supabase.from('tasks').select('id, task_number').in('id', made.map((m) => m.id));
+    for (const t of data ?? []) numbers.set(t.id, t.task_number);
   }
   revalidateTasks();
-  return { ok: true, data: { created, failed } };
+  return { ok: true, data: { created, failed, tasks: made.map((m) => ({ ...m, task_number: numbers.get(m.id) ?? 0 })) } };
 }
 
 const updateInput = z.object({

@@ -29,3 +29,32 @@ export function taskWhatsappMessage(t: {
 export function taskWhatsappLink(phone: string | null | undefined, ...args: Parameters<typeof taskWhatsappMessage>) {
   return whatsappLink(phone, taskWhatsappMessage(...args));
 }
+
+const MAX_LISTED = 12;
+
+/** One WhatsApp message listing several new tasks for the same person (used by Bulk assign). */
+export function bulkTasksWhatsappMessage(t: {
+  recipientName?: string | null; tz: string; origin?: string;
+  tasks: { taskNumber: number; title: string; clientName?: string | null; deadline?: string | null; priority?: TaskPriority; taskId: string }[];
+}) {
+  if (t.tasks.length === 1) {
+    const one = t.tasks[0];
+    return taskWhatsappMessage({ ...one, recipientName: t.recipientName, tz: t.tz, origin: t.origin });
+  }
+  const origin = t.origin ?? appOrigin();
+  const first = t.recipientName?.trim().split(/\s+/)[0];
+  const sorted = [...t.tasks].sort((a, b) => (a.deadline ?? '').localeCompare(b.deadline ?? ''));
+  const lines = [`Hi${first ? ` ${first}` : ''}, you have ${t.tasks.length} new tasks on NthLift:`, ''];
+  sorted.slice(0, MAX_LISTED).forEach((x, i) => {
+    const bits = [
+      x.clientName,
+      x.deadline ? `due ${fmt(x.deadline, t.tz, 'EEE dd MMM, HH:mm')}` : null,
+      x.priority && x.priority !== 'normal' ? PRIORITY_META[x.priority].label : null,
+    ].filter(Boolean).join(' · ');
+    lines.push(`${i + 1}. #${x.taskNumber} ${x.title}${bits ? ` — ${bits}` : ''}`);
+    lines.push(`   ${origin}/tasks/${x.taskId}`);
+  });
+  if (sorted.length > MAX_LISTED) lines.push(`…and ${sorted.length - MAX_LISTED} more.`);
+  lines.push('', `All your tasks: ${origin}/my-tasks`);
+  return lines.join('\n');
+}

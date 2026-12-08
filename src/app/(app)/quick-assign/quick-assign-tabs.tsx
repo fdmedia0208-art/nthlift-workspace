@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Copy, Plus, Trash2, Zap } from 'lucide-react';
+import { Check, Copy, MessageCircle, Plus, Trash2, X, Zap } from 'lucide-react';
 import { Button, Card, Input, Select } from '@/components/ui/primitives';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/overlays';
 import { TaskForm } from '@/components/tasks/task-form';
@@ -12,6 +12,8 @@ import type { TaskPriority } from '@/lib/types';
 import { PRIORITIES, PRIORITY_META } from '@/lib/constants';
 import { deadlinePreset, zonedInputToIso } from '@/lib/dates';
 import { cn } from '@/lib/utils';
+import { bulkTasksWhatsappMessage } from '@/lib/whatsapp';
+import { whatsappLink } from '@/lib/utils';
 
 interface Row {
   key: number;
@@ -24,6 +26,8 @@ interface Row {
   instructions: string;
   error?: string;
 }
+
+interface WaGroup { personId: string; name: string; link: string | null; count: number }
 
 export function QuickAssignTabs({ lookups, tz, canAssign, maxUploadMb }: { lookups: Lookups; tz: string; canAssign: boolean; maxUploadMb: number }) {
   return (
@@ -55,6 +59,8 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
   });
   const [rows, setRows] = React.useState<Row[]>(() => [blank(), blank(), blank()]);
   const [busy, setBusy] = React.useState(false);
+  const [wa, setWa] = React.useState<WaGroup[]>([]);
+  const [sent, setSent] = React.useState<Set<string>>(new Set());
 
   const set = (key: number, patch: Partial<Row>) => setRows((r) => r.map((x) => (x.key === key ? { ...x, ...patch, error: undefined } : x)));
   const filled = rows.filter((r) => r.title.trim());
@@ -74,8 +80,29 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
     })));
     setBusy(false);
     if (!res.ok) { toast.error(res.error); return; }
-    const { created, failed } = res.data!;
+    const { created, failed, tasks } = res.data!;
     if (created) toast.success(`${created} task${created > 1 ? 's' : ''} assigned`);
+    // One WhatsApp message per person, listing all of their new tasks.
+    const byPerson = new Map<string, { taskNumber: number; title: string; clientName: string | null; deadline: string | null; priority: TaskPriority; taskId: string }[]>();
+    for (const t of tasks) {
+      const r = filled[t.index];
+      const list = byPerson.get(r.assignee) ?? [];
+      list.push({
+        taskNumber: t.task_number, title: r.title.trim(), taskId: t.id, priority: r.priority,
+        clientName: lookups.clients.find((c) => c.id === r.client_id)?.name ?? null,
+        deadline: zonedInputToIso(r.deadline, tz),
+      });
+      byPerson.set(r.assignee, list);
+    }
+    const groups: WaGroup[] = [...byPerson.entries()].map(([personId, list]) => {
+      const person = lookups.people.find((p) => p.id === personId);
+      return {
+        personId, name: person?.full_name ?? 'Team member', count: list.length,
+        link: whatsappLink(person?.phone, bulkTasksWhatsappMessage({ recipientName: person?.full_name, tz, tasks: list })),
+      };
+    });
+    setWa(groups);
+    setSent(new Set());
     if (failed.length) {
       toast.error(`${failed.length} row${failed.length > 1 ? 's' : ''} failed — see highlighted rows`);
       const failedKeys = new Map(failed.map((f) => [filled[f.index].key, f.error]));
@@ -87,6 +114,37 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
   }
 
   return (
+    <div className="space-y-4">
+    {wa.length > 0 && (
+      <Card className="border-emerald-200">
+        <div className="flex items-start justify-between gap-3 border-b border-emerald-100 bg-emerald-50/60 px-5 py-3">
+          <div>
+            <p className="flex items-center gap-2 text-sm font-semibold text-slate-900"><MessageCircle className="h-4 w-4 text-emerald-600" /> Let the team know on WhatsApp</p>
+            <p className="mt-0.5 text-xs text-slate-600">One message per person with all their new tasks. Tap a button, then press Send in WhatsApp.</p>
+          </div>
+          <Button variant="ghost" size="icon" aria-label="Close" onClick={() => setWa([])}><X className="h-4 w-4" /></Button>
+        </div>
+        <ul className="divide-y divide-slate-100">
+          {wa.map((g) => (
+            <li key={g.personId} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
+              <span className="text-sm text-slate-800"><span className="font-medium">{g.name}</span> <span className="text-slate-500">· {g.count} task{g.count > 1 ? 's' : ''}</span></span>
+              {g.link ? (
+                <a
+                  href={g.link} target="_blank" rel="noopener noreferrer"
+                  onClick={() => setSent((s) => new Set(s).add(g.personId))}
+                  className={cn('inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition',
+                    sent.has(g.personId) ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-emerald-600 text-white hover:bg-emerald-700')}
+                >
+                  {sent.has(g.personId) ? <><Check className="h-3.5 w-3.5" /> Opened — send again</> : <><MessageCircle className="h-3.5 w-3.5" /> Send on WhatsApp</>}
+                </a>
+              ) : (
+                <span className="text-xs text-amber-700">No WhatsApp number — add it in Settings → Users &amp; teams</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Card>
+    )}
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5">
         <p className="text-sm text-slate-600">One row per task. Empty rows are ignored. Client, category, deadline and priority carry over when you add a row.</p>
@@ -154,5 +212,6 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
         <Button variant="outline" size="sm" onClick={() => setRows((rs) => [...rs, blank(rs[rs.length - 1])])}><Plus className="h-4 w-4" /> Add row</Button>
       </div>
     </Card>
+    </div>
   );
 }
