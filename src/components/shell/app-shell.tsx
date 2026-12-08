@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Command } from 'cmdk';
 import {
   LayoutDashboard, ListTodo, ListChecks, Zap, Building2, Users, CalendarDays, ClipboardCheck, BarChart3, Settings,
-  Bell, Search, Plus, Menu, X, LogOut, UserCircle2, CheckCheck, FileText, Smartphone,
+  Bell, Search, Plus, Menu, X, LogOut, UserCircle2, CheckCheck, FileText, Smartphone, MessagesSquare,
 } from 'lucide-react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { AppProvider, type ClientSession, type QuickAssignPrefill } from './app-context';
@@ -25,8 +25,8 @@ import { cn } from '@/lib/utils';
 
 interface NavItem { href: string; label: string; icon: React.ElementType; perms?: PermissionKey[]; badge?: number }
 
-export function AppShell({ session, lookups, unread, reviewCount, children }: {
-  session: ClientSession; lookups: Lookups | null; unread: number; reviewCount: number; children: React.ReactNode;
+export function AppShell({ session, lookups, unread, reviewCount, chatUnread: initialChatUnread = 0, children }: {
+  session: ClientSession; lookups: Lookups | null; unread: number; reviewCount: number; chatUnread?: number; children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -63,9 +63,12 @@ export function AppShell({ session, lookups, unread, reviewCount, children }: {
   React.useEffect(() => { setMobileOpen(false); }, [pathname]);
   React.useEffect(() => { registerServiceWorker().catch(() => undefined); }, []);
 
+  const chatUnread = useChatUnread(initialChatUnread);
+
   const nav: NavItem[] = [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/my-tasks', label: 'My Tasks', icon: ListTodo },
+    { href: '/chat', label: 'Team Chat', icon: MessagesSquare, badge: chatUnread },
     { href: '/tasks', label: 'All Tasks', icon: ListChecks, perms: ['tasks.view_all', 'tasks.view_team'] },
     { href: '/quick-assign', label: 'Quick Assign', icon: Zap, perms: ['tasks.create'] },
     { href: '/clients', label: 'Clients', icon: Building2, perms: ['clients.manage', 'tasks.view_all'] },
@@ -228,6 +231,9 @@ function useRealtimeRefresh(userId: string) {
     const channel = supabase
       .channel(`workspace-${userId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, refresh)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, (p: { new: Record<string, unknown> }) => {
+        if ((p.new as { author_id?: string }).author_id !== userId) window.dispatchEvent(new CustomEvent('nthlift:chat'));
+      })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient_id=eq.${userId}` }, () => {
         window.dispatchEvent(new CustomEvent('nthlift:notification'));
         refresh();
@@ -235,6 +241,30 @@ function useRealtimeRefresh(userId: string) {
       .subscribe();
     return () => { clearTimeout(timer); supabase.removeChannel(channel); };
   }, [userId, router]);
+}
+
+/* ------------------------------------------------------------------ chat badge */
+function useChatUnread(initial: number) {
+  const [count, setCount] = React.useState(initial);
+  React.useEffect(() => setCount(initial), [initial]);
+  React.useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refetch = () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const { data } = await createClient().rpc('chat_unread_count');
+        if (typeof data === 'number') setCount(data);
+      }, 700);
+    };
+    window.addEventListener('nthlift:chat', refetch);
+    window.addEventListener('nthlift:chat-read', refetch);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('nthlift:chat', refetch);
+      window.removeEventListener('nthlift:chat-read', refetch);
+    };
+  }, []);
+  return count;
 }
 
 /* ------------------------------------------------------------------ notifications */

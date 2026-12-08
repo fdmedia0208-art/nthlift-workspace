@@ -66,5 +66,5 @@ export async function deliverNotification(notificationId: string) {
   if (!n) return { error: 'not_found' };
   if (n.pushed_at) return { skipped: 'already_pushed' };
   await admin.from('notifications').update({ pushed_at: new Date().toISOString() }).eq('id', n.id).is('pushed_at', null);
-  return sendPushToProfile(n.recipient_id, { title: n.title, body: n.body ?? undefined, url: n.link ?? '/notifications', tag: n.id });
+  return sendPushToProfile(n.recipient_id, { title: n.title, body: n.body ?? undefined, url: n.link ?? '/notifications', tag: n.link?.startsWith('/chat/') ? n.link : n.id });  // one alert per chat, replaced by the newest
 }

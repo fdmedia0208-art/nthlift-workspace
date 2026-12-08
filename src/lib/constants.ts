@@ -53,6 +53,8 @@ export const NOTIFICATION_TYPES: { type: string; label: string; audience: 'emplo
   { type: 'clarification.requested', label: 'Clarification requested', audience: 'manager' },
   { type: 'comment.mention', label: '@mentions', audience: 'all' },
   { type: 'comment.reply', label: 'Replies to my comments', audience: 'all' },
+  { type: 'chat.dm', label: 'Team Chat: direct messages', audience: 'all' },
+  { type: 'chat.mention', label: 'Team Chat: @mentions in channels', audience: 'all' },
 ];
 
 export const ACTIVITY_LABELS: Record<string, string> = {

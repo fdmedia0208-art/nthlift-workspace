@@ -49,6 +49,8 @@ const notifs = async (uid, type) =>
 // ------------------------------------------------------------------ setup
 await sys(`truncate auth.users cascade`);
 await sys(`truncate public.clients, public.tasks, public.teams, public.activity_logs cascade`);
+// truncating profiles cascades to chat; recreate the main channel as the migration does
+await sys(`insert into chat_channels (kind, name, description, is_default) select 'channel', 'general', 'Everyone', true where not exists (select 1 from chat_channels where is_default)`);
 
 const owner = await createUser('owner@nthlift.com', 'Arjun Owner', 'employee'); // first user -> super_admin
 const manager = await createUser('maya@nthlift.com', 'Maya Manager', 'admin');
@@ -306,6 +308,64 @@ ok((await sys(`select count(*)::int c from notifications where recipient_id = $1
 ok(!!(await fails(editor, `select get_push_config()`)), 'signing key is not readable by signed-in users');
 await as(designer, `delete from push_subscriptions where endpoint = $1`, [ep]);
 ok((await sys(`select count(*)::int c from push_subscriptions`)).rows[0].c === 0, 'user can turn notifications off (delete own device)');
+
+
+// ------------------------------------------------------------------ Team chat
+section('Team chat');
+const general = (await sys(`select id from chat_channels where is_default`)).rows[0].id;
+ok((await sys(`select count(*)::int c from chat_members where channel_id = $1`, [general])).rows[0].c ===
+   (await sys(`select count(*)::int c from profiles`)).rows[0].c, 'everyone is in #general automatically');
+const latecomer = await createUser('new@nthlift.com', 'Nadia New', 'employee');
+ok((await as(latecomer, `select is_chat_member($1) m`, [general])).rows[0].m === true, 'new team members join #general automatically');
+
+const m1 = (await as(editor, `select * from chat_send($1, 'Morning team! @Anu can you check the reel?', '[]', array[$2::uuid])`, [general, designer])).rows[0];
+ok(!!m1.id, 'employee posted in #general');
+ok((await as(manager, `select count(*)::int c from chat_messages where channel_id = $1`, [general])).rows[0].c === 1, 'teammates can read #general');
+ok((await notifs(designer, 'chat.mention')).length === 1, '@mention notifies the person mentioned');
+ok((await notifs(manager, 'chat.mention')).length === 0, 'people who were not mentioned are not notified');
+await as(editor, `select chat_send($1, 'and @Anu the carousel too', '[]', array[$2::uuid])`, [general, designer]);
+ok((await notifs(designer, 'chat.mention')).length === 1, 'repeat mentions do not pile up while the first is unread');
+ok((await as(designer, `select unread from chat_overview() where channel_id = $1`, [general])).rows[0].unread === 2, 'unread count shows 2 new messages');
+ok((await as(designer, `select chat_unread_count() c`)).rows[0].c === 1, 'sidebar badge counts 1 conversation with unread messages');
+await as(designer, `select chat_mark_read($1)`, [general]);
+ok((await as(designer, `select unread from chat_overview() where channel_id = $1`, [general])).rows[0].unread === 0, 'opening the chat marks it read');
+ok((await notifs(designer, 'chat.mention')).every((n) => n.read_at), 'opening the chat clears its notifications');
+
+const dm = (await as(manager, `select chat_open_dm($1) id`, [editor])).rows[0].id;
+ok((await as(editor, `select chat_open_dm($1) id`, [manager])).rows[0].id === dm, 'direct message reuses the same conversation both ways');
+await as(manager, `select chat_send($1, 'Can you join a call at 4?')`, [dm]);
+ok((await notifs(editor, 'chat.dm')).length === 1 && (await notifs(editor, 'chat.dm'))[0].link === `/chat/${dm}`, 'direct message notifies the other person with a link to the chat');
+ok((await as(designer, `select count(*)::int c from chat_messages where channel_id = $1`, [dm])).rows[0].c === 0, 'others cannot read a direct message');
+ok(!!(await fails(designer, `select chat_send($1, 'hi')`, [dm])), 'others cannot post into a direct message');
+ok(!!(await fails(designer, `insert into chat_messages (channel_id, author_id, body) values ($1, $2, 'sneaky')`, [general, designer])), 'messages can only be sent through chat_send');
+ok(!!(await fails(editor, `select chat_notify($1, $2, 'chat.dm', 'fake', 'fake', $3)`, [designer, general, editor])), 'nobody can create fake chat notifications directly');
+await as(editor, `select chat_mark_read($1)`, [dm]);
+await as(manager, `select chat_send($1, 'Thanks!')`, [dm]);
+ok((await notifs(editor, 'chat.dm')).filter((n) => !n.read_at).length === 0, 'no phone alert while the person has the chat open');
+
+const priv = (await as(manager, `select chat_create_channel('Aliya Makeover Shoot!', 'Client channel', true, array[$1::uuid]) id`, [designer])).rows[0].id;
+ok((await sys(`select name from chat_channels where id = $1`, [priv])).rows[0].name === 'aliya-makeover-shoot', 'channel names are tidied to #aliya-makeover-shoot');
+ok((await as(editor, `select count(*)::int c from chat_overview() where channel_id = $1`, [priv])).rows[0].c === 0, 'private channels are hidden from non-members');
+ok(!!(await fails(editor, `select chat_join($1)`, [priv])), 'cannot join a private channel without being added');
+const pub = (await as(designer, `select chat_create_channel('reels', null, false) id`)).rows[0].id;
+ok((await as(editor, `select is_member from chat_overview() where channel_id = $1`, [pub])).rows[0].is_member === false, 'public channels are listed for everyone to join');
+await as(editor, `select chat_join($1)`, [pub]);
+ok((await as(editor, `select is_chat_member($1) m`, [pub])).rows[0].m, 'employee joined a public channel');
+ok(!!(await fails(editor, `select chat_remove_member($1, $2)`, [pub, designer])), 'only channel admins can remove people');
+ok(!!(await fails(editor, `select chat_leave($1)`, [general])), 'nobody can leave #general');
+ok(!!(await fails(manager, `select chat_create_channel('reels')`)), 'duplicate channel names are rejected');
+
+const m2 = (await as(editor, `select (chat_send($1, 'typo heer')).id`, [pub])).rows[0].id;
+ok(!!(await fails(designer, `select chat_edit_message($1, 'hacked')`, [m2])), 'cannot edit someone else\'s message');
+await as(editor, `select chat_edit_message($1, 'typo here')`, [m2]);
+ok((await as(designer, `select body, edited_at from chat_messages where id = $1`, [m2])).rows[0].edited_at !== null, 'author edited their message');
+await as(editor, `select chat_delete_message($1)`, [m2]);
+ok((await as(designer, `select body, deleted_at from chat_messages where id = $1`, [m2])).rows[0].body === '', 'author deleted their message');
+ok(!!(await fails(editor, `select chat_send($1, '', '[{"storage_path":"someone-else/x.png","file_name":"x.png"}]')`, [pub])), 'attachments must be stored in this conversation\'s folder');
+await as(editor, `select chat_send($1, '', $2::jsonb)`, [pub, JSON.stringify([{ storage_path: `${pub}/ab12-brief.pdf`, file_name: 'brief.pdf', mime_type: 'application/pdf', size_bytes: 1200 }])]);
+ok((await as(designer, `select last_body from chat_overview() where channel_id = $1`, [pub])).rows[0].last_body === '📎 brief.pdf', 'file-only messages show the file name in the list');
+await sys(`update profiles set is_active = false where id = $1`, [latecomer]);
+ok((await as(latecomer, `select count(*)::int c from chat_messages`)).rows[0].c === 0, 'deactivated people can no longer read chat');
 
 console.log(results.join('\n'));
 console.log(`\n${passed} passed, ${failed} failed`);
