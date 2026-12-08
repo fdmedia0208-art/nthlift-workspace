@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import {
   ArrowLeft, Building2, Copy, ExternalLink, FolderOpen, MoreHorizontal, Pencil, Play, Send, Trash2, Upload, Users, History, Lock, MessageCircle,
 } from 'lucide-react';
-import { taskWhatsappLink } from '@/lib/whatsapp';
+import { groupTasksWhatsappMessage, taskWhatsappLink, whatsappShareLink } from '@/lib/whatsapp';
 import { Avatar, Badge, Button, Card, CardHeader, Field, Input, Select, Textarea } from '@/components/ui/primitives';
 import {
   Combobox, ConfirmDialog, Dialog, DialogBody, DialogContent, DialogFooter, DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -207,6 +207,19 @@ export function TaskDetailView({ detail, canManage, canReview, tz }: { detail: T
                       })()}
                     </div>
                   ))}
+                  {(canManage || canReview) && assignees.length > 0 && (
+                    <a
+                      href={whatsappShareLink(groupTasksWhatsappMessage({ tz, tasks: [{
+                        assigneeName: assignees.map((a) => a.profile.full_name.split(' ')[0]).join(' & '),
+                        taskNumber: task.task_number, title: task.title, clientName: task.client?.name,
+                        deadline: task.deadline, priority: task.priority, taskId: task.id,
+                      }] }))}
+                      target="_blank" rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+                    >
+                      <Users className="h-3.5 w-3.5" /> Post to team group
+                    </a>
+                  )}
                 </dd>
               </div>
               <Row label="Assigned by" value={task.assigner?.full_name ?? '—'} />

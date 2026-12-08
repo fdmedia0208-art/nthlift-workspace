@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { ChevronDown, ExternalLink, FolderOpen, Link2, Paperclip, Sparkles, UserPlus, X, Zap } from 'lucide-react';
+import { ChevronDown, ExternalLink, FolderOpen, Link2, Paperclip, Sparkles, UserPlus, X, Zap, Users } from 'lucide-react';
 import { Button, Checkbox, Field, Input, Kbd, Textarea, Avatar } from '@/components/ui/primitives';
 import { Combobox, MultiCombobox, type ComboOption } from '@/components/ui/overlays';
 import { CategoryIcon } from '@/components/task-badges';
@@ -14,7 +14,7 @@ import { PRIORITIES, PRIORITY_META } from '@/lib/constants';
 import { deadlinePreset, zonedInputToIso, isoToZonedInput } from '@/lib/dates';
 import { uploadTaskFile } from '@/lib/upload';
 import { cn, linkProvider } from '@/lib/utils';
-import { taskWhatsappLink } from '@/lib/whatsapp';
+import { groupTasksWhatsappMessage, taskWhatsappLink, whatsappShareLink } from '@/lib/whatsapp';
 import type { QuickAssignPrefill } from '@/components/shell/app-context';
 
 interface Props {
@@ -173,13 +173,29 @@ export function TaskForm({ lookups, tz, canAssign, maxUploadMb, prefill, onDone,
           deadline: input.deadline, priority, taskId, tz,
         })
       : null;
+    const groupLink = mode === 'assigned'
+      ? whatsappShareLink(groupTasksWhatsappMessage({ tz, tasks: [{
+          assigneeName: who, taskNumber: res.data!.task_number, title: title.trim(), clientName: client?.name,
+          deadline: input.deadline, priority, taskId,
+        }] }))
+      : null;
+    const hint = mode === 'assigned' && person && !wa ? `Add ${person.full_name.split(' ')[0]}'s WhatsApp number in Settings → Users & teams to message them in one tap.` : null;
     toast.success(mode === 'draft' ? `Draft #${res.data!.task_number} saved` : `Task #${res.data!.task_number} assigned${who ? ` to ${who}` : ''}`, {
-      description: mode === 'assigned' && person && !wa ? `Add ${person.full_name.split(' ')[0]}'s WhatsApp number in Settings → Users to message them in one tap.` : undefined,
+      description: groupLink || hint ? (
+        <span className="block space-y-1">
+          {hint && <span className="block">{hint}</span>}
+          {groupLink && (
+            <a href={groupLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-emerald-700 underline-offset-2 hover:underline">
+              <Users className="h-3.5 w-3.5" /> Post to team group
+            </a>
+          )}
+        </span>
+      ) : undefined,
       action: wa
         ? { label: 'Send on WhatsApp', onClick: () => window.open(wa, '_blank', 'noopener,noreferrer') }
         : { label: 'View', onClick: () => router.push(`/tasks/${taskId}`) },
       cancel: wa ? { label: 'View', onClick: () => router.push(`/tasks/${taskId}`) } : undefined,
-      duration: wa ? 12000 : undefined,
+      duration: wa || groupLink ? 12000 : undefined,
     });
     setSubmitting(null);
     router.refresh();

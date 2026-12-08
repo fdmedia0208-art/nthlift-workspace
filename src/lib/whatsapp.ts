@@ -58,3 +58,35 @@ export function bulkTasksWhatsappMessage(t: {
   lines.push('', `All your tasks: ${origin}/my-tasks`);
   return lines.join('\n');
 }
+
+/** Opens WhatsApp's "Send to…" picker with the text filled in, so it can go to a group. */
+export function whatsappShareLink(text: string) {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
+const MAX_GROUP_LISTED = 25;
+
+/** Summary for the team WhatsApp group: who got which task, sorted by deadline. */
+export function groupTasksWhatsappMessage(t: {
+  tz: string; origin?: string;
+  tasks: { assigneeName?: string | null; taskNumber: number; title: string; clientName?: string | null; deadline?: string | null; priority?: TaskPriority; taskId: string }[];
+}) {
+  const origin = t.origin ?? appOrigin();
+  const line = (x: (typeof t.tasks)[number]) => [
+    x.assigneeName?.trim().split(/\s+/)[0],
+    `#${x.taskNumber} ${x.title}`,
+    x.clientName,
+    x.deadline ? `due ${fmt(x.deadline, t.tz, 'EEE dd MMM, HH:mm')}` : null,
+  ].filter(Boolean).join(' – ') + (x.priority && x.priority !== 'normal' ? ` · ${PRIORITY_META[x.priority].label}` : '');
+  if (t.tasks.length === 1) {
+    const x = t.tasks[0];
+    return [`New task assigned on NthLift:`, line(x), `Open: ${origin}/tasks/${x.taskId}`].join('\n');
+  }
+  const sorted = [...t.tasks].sort((a, b) =>
+    (a.assigneeName ?? '').localeCompare(b.assigneeName ?? '') || (a.deadline ?? '').localeCompare(b.deadline ?? ''));
+  const lines = [`New tasks assigned on NthLift (${t.tasks.length}):`];
+  for (const x of sorted.slice(0, MAX_GROUP_LISTED)) lines.push(`• ${line(x)}`);
+  if (sorted.length > MAX_GROUP_LISTED) lines.push(`…and ${sorted.length - MAX_GROUP_LISTED} more.`);
+  lines.push('', `Check your tasks: ${origin}/my-tasks`);
+  return lines.join('\n');
+}

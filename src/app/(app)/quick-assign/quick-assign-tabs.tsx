@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Check, Copy, MessageCircle, Plus, Trash2, X, Zap } from 'lucide-react';
+import { Check, Copy, MessageCircle, Plus, Trash2, Users, X, Zap } from 'lucide-react';
 import { Button, Card, Input, Select } from '@/components/ui/primitives';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/overlays';
 import { TaskForm } from '@/components/tasks/task-form';
@@ -12,7 +12,7 @@ import type { TaskPriority } from '@/lib/types';
 import { PRIORITIES, PRIORITY_META } from '@/lib/constants';
 import { deadlinePreset, zonedInputToIso } from '@/lib/dates';
 import { cn } from '@/lib/utils';
-import { bulkTasksWhatsappMessage } from '@/lib/whatsapp';
+import { bulkTasksWhatsappMessage, groupTasksWhatsappMessage, whatsappShareLink } from '@/lib/whatsapp';
 import { whatsappLink } from '@/lib/utils';
 
 interface Row {
@@ -61,6 +61,7 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
   const [busy, setBusy] = React.useState(false);
   const [wa, setWa] = React.useState<WaGroup[]>([]);
   const [sent, setSent] = React.useState<Set<string>>(new Set());
+  const [groupLink, setGroupLink] = React.useState<string | null>(null);
 
   const set = (key: number, patch: Partial<Row>) => setRows((r) => r.map((x) => (x.key === key ? { ...x, ...patch, error: undefined } : x)));
   const filled = rows.filter((r) => r.title.trim());
@@ -103,6 +104,9 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
     });
     setWa(groups);
     setSent(new Set());
+    const all = [...byPerson.entries()].flatMap(([personId, list]) =>
+      list.map((x) => ({ ...x, assigneeName: lookups.people.find((p) => p.id === personId)?.full_name })));
+    setGroupLink(all.length ? whatsappShareLink(groupTasksWhatsappMessage({ tz, tasks: all })) : null);
     if (failed.length) {
       toast.error(`${failed.length} row${failed.length > 1 ? 's' : ''} failed — see highlighted rows`);
       const failedKeys = new Map(failed.map((f) => [filled[f.index].key, f.error]));
@@ -120,10 +124,23 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
         <div className="flex items-start justify-between gap-3 border-b border-emerald-100 bg-emerald-50/60 px-5 py-3">
           <div>
             <p className="flex items-center gap-2 text-sm font-semibold text-slate-900"><MessageCircle className="h-4 w-4 text-emerald-600" /> Let the team know on WhatsApp</p>
-            <p className="mt-0.5 text-xs text-slate-600">One message per person with all their new tasks. Tap a button, then press Send in WhatsApp.</p>
+            <p className="mt-0.5 text-xs text-slate-600">Post a summary to your team group (pick the group in WhatsApp), and/or message each person. Then press Send in WhatsApp.</p>
           </div>
           <Button variant="ghost" size="icon" aria-label="Close" onClick={() => setWa([])}><X className="h-4 w-4" /></Button>
         </div>
+        {groupLink && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-2.5">
+            <span className="text-sm text-slate-800"><span className="font-medium">Team group</span> <span className="text-slate-500">· one summary of all {wa.reduce((n, g) => n + g.count, 0)} tasks</span></span>
+            <a
+              href={groupLink} target="_blank" rel="noopener noreferrer"
+              onClick={() => setSent((s) => new Set(s).add('__group'))}
+              className={cn('inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition',
+                sent.has('__group') ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-emerald-600 text-white hover:bg-emerald-700')}
+            >
+              {sent.has('__group') ? <><Check className="h-3.5 w-3.5" /> Opened — post again</> : <><Users className="h-3.5 w-3.5" /> Post to team group</>}
+            </a>
+          </div>
+        )}
         <ul className="divide-y divide-slate-100">
           {wa.map((g) => (
             <li key={g.personId} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
