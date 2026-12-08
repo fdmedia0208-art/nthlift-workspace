@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Check, Copy, MessageCircle, Plus, Trash2, Users, X, Zap } from 'lucide-react';
+import { Check, Copy, Link2, MessageCircle, Plus, Trash2, Users, X, Zap } from 'lucide-react';
 import { Button, Card, Input, Select } from '@/components/ui/primitives';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/overlays';
 import { TaskForm } from '@/components/tasks/task-form';
@@ -11,7 +11,7 @@ import type { Lookups } from '@/lib/data';
 import type { TaskPriority } from '@/lib/types';
 import { PRIORITIES, PRIORITY_META } from '@/lib/constants';
 import { deadlinePreset, zonedInputToIso } from '@/lib/dates';
-import { cn } from '@/lib/utils';
+import { cn, linkProvider } from '@/lib/utils';
 import { bulkTasksWhatsappMessage, groupTasksWhatsappMessage, whatsappShareLink } from '@/lib/whatsapp';
 import { whatsappLink } from '@/lib/utils';
 
@@ -23,7 +23,7 @@ interface Row {
   assignee: string;
   deadline: string;
   priority: TaskPriority;
-  instructions: string;
+  links: string[];
   error?: string;
 }
 
@@ -55,7 +55,7 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
   const counter = React.useRef(1);
   const blank = (prev?: Row): Row => ({
     key: counter.current++, title: '', client_id: prev?.client_id ?? '', category_id: prev?.category_id ?? lookups.categories[0]?.id ?? '',
-    assignee: '', deadline: prev?.deadline ?? deadlinePreset('tomorrow', tz), priority: prev?.priority ?? 'normal', instructions: '',
+    assignee: '', deadline: prev?.deadline ?? deadlinePreset('tomorrow', tz), priority: prev?.priority ?? 'normal', links: [''],
   });
   const [rows, setRows] = React.useState<Row[]>(() => [blank(), blank(), blank()]);
   const [busy, setBusy] = React.useState(false);
@@ -66,8 +66,14 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
   const set = (key: number, patch: Partial<Row>) => setRows((r) => r.map((x) => (x.key === key ? { ...x, ...patch, error: undefined } : x)));
   const filled = rows.filter((r) => r.title.trim());
 
+  /** Accepts "drive.google.com/…" as well as full https:// links. */
+  const cleanLinks = (r: Row) => r.links.map((l) => l.trim()).filter(Boolean).map((l) => (/^https?:\/\//i.test(l) ? l : `https://${l}`));
+  const badLink = (r: Row) => cleanLinks(r).some((l) => !/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(l));
+  const setLink = (key: number, i: number, value: string) =>
+    setRows((rs) => rs.map((x) => (x.key === key ? { ...x, links: x.links.map((l, j) => (j === i ? value : l)), error: undefined } : x)));
+
   async function submit() {
-    const invalid = filled.map((r) => ({ r, e: !r.category_id ? 'Category required' : !r.assignee ? 'Assignee required' : !r.deadline ? 'Deadline required' : '' })).filter((x) => x.e);
+    const invalid = filled.map((r) => ({ r, e: !r.category_id ? 'Category required' : !r.assignee ? 'Assignee required' : !r.deadline ? 'Deadline required' : badLink(r) ? 'Check the reference link — it should look like https://drive.google.com/…' : '' })).filter((x) => x.e);
     if (!filled.length) { toast.error('Add a title to at least one row.'); return; }
     if (invalid.length) {
       setRows((rs) => rs.map((x) => { const bad = invalid.find((i) => i.r.key === x.key); return bad ? { ...x, error: bad.e } : x; }));
@@ -77,7 +83,8 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
     setBusy(true);
     const res = await bulkCreateTasksAction(filled.map((r) => ({
       title: r.title, client_id: r.client_id || null, category_id: r.category_id, primary_assignee_id: r.assignee, assignee_ids: [r.assignee],
-      deadline: zonedInputToIso(r.deadline, tz), priority: r.priority, instructions: r.instructions || null, status: 'assigned',
+      deadline: zonedInputToIso(r.deadline, tz), priority: r.priority, status: 'assigned',
+      reference_links: cleanLinks(r).map((url) => ({ url, name: linkProvider(url) })),
     })));
     setBusy(false);
     if (!res.ok) { toast.error(res.error); return; }
@@ -164,7 +171,7 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
     )}
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5">
-        <p className="text-sm text-slate-600">One row per task. Empty rows are ignored. Client, category, deadline and priority carry over when you add a row.</p>
+        <p className="text-sm text-slate-600">One row per task. Empty rows are ignored. Client, category, deadline and priority carry over when you add a row. Reference links show on the task under Files.</p>
         <Button onClick={submit} loading={busy}><Zap className="h-4 w-4" /> Assign {filled.length || ''} task{filled.length === 1 ? '' : 's'}</Button>
       </div>
       <div className="overflow-x-auto">
@@ -178,7 +185,7 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
               <th className="px-2 py-2 font-medium">Assignee *</th>
               <th className="px-2 py-2 font-medium">Deadline *</th>
               <th className="px-2 py-2 font-medium">Priority</th>
-              <th className="px-2 py-2 font-medium">Instructions</th>
+              <th className="min-w-[240px] px-2 py-2 font-medium">Reference link</th>
               <th className="w-20 px-2 py-2" />
             </tr>
           </thead>
@@ -211,7 +218,26 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
                       {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_META[p].label}</option>)}
                     </Select>
                   </td>
-                  <td className="px-2 py-2"><Input value={r.instructions} onChange={(e) => set(r.key, { instructions: e.target.value })} placeholder="Optional" /></td>
+                  <td className="px-2 py-2 align-top">
+                    <div className="space-y-1.5">
+                      {r.links.map((l, li) => (
+                        <div key={li} className="flex items-center gap-1">
+                          <div className="relative flex-1">
+                            <Link2 className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                            <Input value={l} onChange={(e) => setLink(r.key, li, e.target.value)} placeholder="Drive / Dropbox link" className="pl-8" inputMode="url" aria-label={`Row ${i + 1} reference link ${li + 1}`} />
+                          </div>
+                          {r.links.length > 1 && (
+                            <Button variant="ghost" size="icon" aria-label="Remove link" onClick={() => set(r.key, { links: r.links.filter((_, j) => j !== li) })}><X className="h-4 w-4" /></Button>
+                          )}
+                        </div>
+                      ))}
+                      {r.links.length < 5 && r.links[r.links.length - 1]?.trim() && (
+                        <button type="button" onClick={() => set(r.key, { links: [...r.links, ''] })} className="inline-flex items-center gap-1 text-xs font-medium text-navy-700 hover:underline">
+                          <Plus className="h-3.5 w-3.5" /> Add another link
+                        </button>
+                      )}
+                    </div>
+                  </td>
                   <td className="px-2 py-2">
                     <div className="flex">
                       <Button variant="ghost" size="icon" title="Duplicate row" onClick={() => setRows((rs) => { const idx = rs.findIndex((x) => x.key === r.key); const copy = { ...r, key: counter.current++, error: undefined }; return [...rs.slice(0, idx + 1), copy, ...rs.slice(idx + 1)]; })}><Copy className="h-4 w-4" /></Button>
