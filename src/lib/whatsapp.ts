@@ -14,14 +14,18 @@ export function appOrigin() {
 export function taskWhatsappMessage(t: {
   recipientName?: string | null; taskNumber: number; title: string; clientName?: string | null;
   deadline?: string | null; priority?: TaskPriority; taskId: string; tz: string; origin?: string;
+  links?: string[];
 }) {
   const first = t.recipientName?.trim().split(/\s+/)[0];
+  const links = (t.links ?? []).filter(Boolean);
   return [
     `Hi${first ? ` ${first}` : ''}, you have a new task on NthLift:`,
     `#${t.taskNumber} ${t.title}`,
     t.clientName ? `Client: ${t.clientName}` : null,
     t.deadline ? `Due: ${fmt(t.deadline, t.tz, 'EEE dd MMM, HH:mm')}` : null,
     t.priority && t.priority !== 'normal' ? `Priority: ${PRIORITY_META[t.priority].label}` : null,
+    links.length === 1 ? `Reference: ${links[0]}` : null,
+    links.length > 1 ? `Reference:\n${links.map((l) => `• ${l}`).join('\n')}` : null,
     `Open: ${t.origin ?? appOrigin()}/tasks/${t.taskId}`,
   ].filter(Boolean).join('\n');
 }
@@ -35,7 +39,7 @@ const MAX_LISTED = 12;
 /** One WhatsApp message listing several new tasks for the same person (used by Bulk assign). */
 export function bulkTasksWhatsappMessage(t: {
   recipientName?: string | null; tz: string; origin?: string;
-  tasks: { taskNumber: number; title: string; clientName?: string | null; deadline?: string | null; priority?: TaskPriority; taskId: string }[];
+  tasks: { taskNumber: number; title: string; clientName?: string | null; deadline?: string | null; priority?: TaskPriority; taskId: string; links?: string[] }[];
 }) {
   if (t.tasks.length === 1) {
     const one = t.tasks[0];
@@ -52,7 +56,8 @@ export function bulkTasksWhatsappMessage(t: {
       x.priority && x.priority !== 'normal' ? PRIORITY_META[x.priority].label : null,
     ].filter(Boolean).join(' · ');
     lines.push(`${i + 1}. #${x.taskNumber} ${x.title}${bits ? ` — ${bits}` : ''}`);
-    lines.push(`   ${origin}/tasks/${x.taskId}`);
+    for (const l of (x.links ?? []).filter(Boolean)) lines.push(`   Reference: ${l}`);
+    lines.push(`   Open: ${origin}/tasks/${x.taskId}`);
   });
   if (sorted.length > MAX_LISTED) lines.push(`…and ${sorted.length - MAX_LISTED} more.`);
   lines.push('', `All your tasks: ${origin}/my-tasks`);
@@ -69,7 +74,7 @@ const MAX_GROUP_LISTED = 25;
 /** Summary for the team WhatsApp group: who got which task, sorted by deadline. */
 export function groupTasksWhatsappMessage(t: {
   tz: string; origin?: string;
-  tasks: { assigneeName?: string | null; taskNumber: number; title: string; clientName?: string | null; deadline?: string | null; priority?: TaskPriority; taskId: string }[];
+  tasks: { assigneeName?: string | null; taskNumber: number; title: string; clientName?: string | null; deadline?: string | null; priority?: TaskPriority; taskId: string; links?: string[] }[];
 }) {
   const origin = t.origin ?? appOrigin();
   const line = (x: (typeof t.tasks)[number]) => [
@@ -80,12 +85,15 @@ export function groupTasksWhatsappMessage(t: {
   ].filter(Boolean).join(' – ') + (x.priority && x.priority !== 'normal' ? ` · ${PRIORITY_META[x.priority].label}` : '');
   if (t.tasks.length === 1) {
     const x = t.tasks[0];
-    return [`New task assigned on NthLift:`, line(x), `Open: ${origin}/tasks/${x.taskId}`].join('\n');
+    return [`New task assigned on NthLift:`, line(x), ...(x.links ?? []).filter(Boolean).map((l) => `Reference: ${l}`), `Open: ${origin}/tasks/${x.taskId}`].join('\n');
   }
   const sorted = [...t.tasks].sort((a, b) =>
     (a.assigneeName ?? '').localeCompare(b.assigneeName ?? '') || (a.deadline ?? '').localeCompare(b.deadline ?? ''));
   const lines = [`New tasks assigned on NthLift (${t.tasks.length}):`];
-  for (const x of sorted.slice(0, MAX_GROUP_LISTED)) lines.push(`• ${line(x)}`);
+  for (const x of sorted.slice(0, MAX_GROUP_LISTED)) {
+    lines.push(`• ${line(x)}`);
+    for (const l of (x.links ?? []).filter(Boolean)) lines.push(`   ↳ ${l}`);
+  }
   if (sorted.length > MAX_GROUP_LISTED) lines.push(`…and ${sorted.length - MAX_GROUP_LISTED} more.`);
   lines.push('', `Check your tasks: ${origin}/my-tasks`);
   return lines.join('\n');

@@ -170,13 +170,13 @@ export function TaskForm({ lookups, tz, canAssign, maxUploadMb, prefill, onDone,
     const wa = mode === 'assigned' && person
       ? taskWhatsappLink(person.phone, {
           recipientName: person.full_name, taskNumber: res.data!.task_number, title: title.trim(), clientName: client?.name,
-          deadline: input.deadline, priority, taskId, tz,
+          deadline: input.deadline, priority, taskId, tz, links: refLink.trim() ? [refLink.trim()] : [],
         })
       : null;
     const groupLink = mode === 'assigned'
       ? whatsappShareLink(groupTasksWhatsappMessage({ tz, tasks: [{
           assigneeName: who, taskNumber: res.data!.task_number, title: title.trim(), clientName: client?.name,
-          deadline: input.deadline, priority, taskId,
+          deadline: input.deadline, priority, taskId, links: refLink.trim() ? [refLink.trim()] : [],
         }] }))
       : null;
     const hint = mode === 'assigned' && person && !wa ? `Add ${person.full_name.split(' ')[0]}'s WhatsApp number in Settings → Users & teams to message them in one tap.` : null;

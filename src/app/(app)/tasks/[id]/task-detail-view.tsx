@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, Building2, Copy, ExternalLink, FolderOpen, MoreHorizontal, Pencil, Play, Send, Trash2, Upload, Users, History, Lock, MessageCircle,
+  ArrowLeft, Building2, Copy, ExternalLink, FolderOpen, Link2, MoreHorizontal, Pencil, Play, Send, Trash2, Upload, Users, History, Lock, MessageCircle,
 } from 'lucide-react';
 import { groupTasksWhatsappMessage, taskWhatsappLink, whatsappShareLink } from '@/lib/whatsapp';
 import { Avatar, Badge, Button, Card, CardHeader, Field, Input, Select, Textarea } from '@/components/ui/primitives';
@@ -22,12 +22,16 @@ import { assignDraftAction, changeStatusAction, deleteTaskAction, reassignTaskAc
 import type { TaskDetail } from '@/lib/data';
 import type { FieldDef, PersonLite, TaskPriority, TaskStatus } from '@/lib/types';
 import { ACTIVITY_LABELS, PRIORITIES, PRIORITY_META, STATUS_META } from '@/lib/constants';
+import { linkProvider } from '@/lib/utils';
 import { fmt, isoToZonedInput, timeAgo, zonedInputToIso } from '@/lib/dates';
 
 export function TaskDetailView({ detail, canManage, canReview, tz }: { detail: TaskDetail; canManage: boolean; canReview: boolean; tz: string }) {
   const router = useRouter();
   const { session, can, lookups, openQuickAssign } = useApp();
   const { task, attachments, submissions, comments, activity, revisions } = detail;
+  const refLinks = attachments.filter((a) => a.section === 'reference' && a.kind === 'link' && a.external_url);
+  const refFiles = attachments.filter((a) => a.section === 'reference' && a.kind === 'file');
+  const refUrls = refLinks.map((a) => a.external_url as string);
   const assignees = (task.assignees as { is_primary: boolean; profile: PersonLite & { job_title?: string | null; phone?: string | null } }[])
     .filter((a) => a.profile).sort((a, b) => Number(b.is_primary) - Number(a.is_primary));
   const assigneeIds = assignees.map((a) => a.profile.id);
@@ -127,8 +131,26 @@ export function TaskDetailView({ detail, canManage, canReview, tz }: { detail: T
           <Card>
             <CardHeader title="Brief" />
             <div className="space-y-5 px-5 py-4">
+              {(refLinks.length > 0 || refFiles.length > 0) && (
+                <div className="rounded-xl border border-navy-100 bg-navy-50/50 p-3">
+                  <h4 className="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-navy-800 uppercase"><Link2 className="h-3.5 w-3.5" /> Reference</h4>
+                  <ul className="space-y-1.5">
+                    {refLinks.map((a) => (
+                      <li key={a.id} className="flex items-center gap-2">
+                        <a href={a.external_url!} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate text-sm font-medium text-navy-700 underline-offset-2 hover:underline">
+                          {linkProvider(a.external_url)} — <span className="font-normal text-slate-600">{a.external_url}</span>
+                        </a>
+                        <a href={a.external_url!} target="_blank" rel="noopener noreferrer" className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-navy-900 px-2.5 text-xs font-semibold text-white hover:bg-navy-800">
+                          Open <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                  {refFiles.length > 0 && <p className="mt-2 text-xs text-slate-600">+ {refFiles.length} reference file{refFiles.length > 1 ? 's' : ''} — see the <b>Files</b> tab below.</p>}
+                </div>
+              )}
               {task.instructions ? <p className="text-[15px] leading-relaxed whitespace-pre-wrap text-slate-800">{task.instructions}</p>
-                : <p className="text-sm text-slate-400">No instructions provided.</p>}
+                : refLinks.length + refFiles.length === 0 && <p className="text-sm text-slate-400">No instructions provided.</p>}
               {task.description && <div><h4 className="mb-1 text-xs font-semibold text-slate-500 uppercase">Description</h4><p className="text-sm whitespace-pre-wrap text-slate-700">{task.description}</p></div>}
               <CustomFieldsView schema={schema} values={task.custom_fields ?? {}} />
               {task.notes && <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700"><span className="font-medium">Notes: </span>{task.notes}</div>}
@@ -194,7 +216,7 @@ export function TaskDetailView({ detail, canManage, canReview, tz }: { detail: T
                       {(canManage || canReview) && a.profile.id !== session.userId && (() => {
                         const wa = taskWhatsappLink(a.profile.phone, {
                           recipientName: a.profile.full_name, taskNumber: task.task_number, title: task.title, clientName: task.client?.name,
-                          deadline: task.deadline, priority: task.priority, taskId: task.id, tz,
+                          deadline: task.deadline, priority: task.priority, taskId: task.id, tz, links: refUrls,
                         });
                         return wa ? (
                           <a href={wa} target="_blank" rel="noopener noreferrer" title={`Send on WhatsApp to ${a.profile.full_name}`}
@@ -212,7 +234,7 @@ export function TaskDetailView({ detail, canManage, canReview, tz }: { detail: T
                       href={whatsappShareLink(groupTasksWhatsappMessage({ tz, tasks: [{
                         assigneeName: assignees.map((a) => a.profile.full_name.split(' ')[0]).join(' & '),
                         taskNumber: task.task_number, title: task.title, clientName: task.client?.name,
-                        deadline: task.deadline, priority: task.priority, taskId: task.id,
+                        deadline: task.deadline, priority: task.priority, taskId: task.id, links: refUrls,
                       }] }))}
                       target="_blank" rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"

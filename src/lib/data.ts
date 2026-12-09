@@ -77,7 +77,27 @@ export async function listTasks(f: TaskFilters): Promise<{ rows: TaskListItem[];
 
   const { data, count, error } = await q;
   if (error) throw new Error(error.message);
-  return { rows: (data ?? []) as unknown as TaskListItem[], count: count ?? 0 };
+  const rows = (data ?? []) as unknown as TaskListItem[];
+  return { rows: await withReferenceLinks(rows), count: count ?? 0 };
+}
+
+/** Adds each task's reference links (from Quick / Bulk assign) so lists can show them. */
+export async function withReferenceLinks(rows: TaskListItem[]): Promise<TaskListItem[]> {
+  if (!rows.length) return rows;
+  const supabase = await createClient();
+  const { data } = await supabase.from('task_attachments')
+    .select('task_id, file_name, external_url')
+    .in('task_id', rows.map((r) => r.id))
+    .eq('section', 'reference').eq('kind', 'link')
+    .order('created_at');
+  const byTask = new Map<string, { url: string; name: string }[]>();
+  for (const a of (data ?? []) as { task_id: string; file_name: string; external_url: string | null }[]) {
+    if (!a.external_url) continue;
+    const list = byTask.get(a.task_id) ?? [];
+    list.push({ url: a.external_url, name: a.file_name });
+    byTask.set(a.task_id, list);
+  }
+  return rows.map((r) => ({ ...r, reference_links: byTask.get(r.id) ?? [] }));
 }
 
 export async function getStats(from: string | null, to: string | null, mine = false): Promise<TaskStats> {

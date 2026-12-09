@@ -3,7 +3,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
-import { Building2, ChevronLeft, ChevronRight, Inbox, RotateCcw } from 'lucide-react';
+import { Building2, ChevronLeft, ChevronRight, Inbox, Link2, RotateCcw } from 'lucide-react';
 import { Avatar, AvatarStack, Button, EmptyState, Input, Select } from '@/components/ui/primitives';
 import { CategoryBadge, DeadlineBadge, PriorityBadge, StatusBadge } from '@/components/task-badges';
 import { useApp } from '@/components/shell/app-context';
@@ -12,7 +12,7 @@ import { changeStatusAction } from '@/app/actions/tasks';
 import { DeleteTaskButton } from './delete-task-button';
 import { PRIORITIES, PRIORITY_META, STATUSES, STATUS_META } from '@/lib/constants';
 import type { TaskListItem, TaskStatus } from '@/lib/types';
-import { cn } from '@/lib/utils';
+import { cn, linkProvider } from '@/lib/utils';
 
 export function toRef(t: TaskListItem): TaskRef {
   return {
@@ -23,6 +23,25 @@ export function toRef(t: TaskListItem): TaskRef {
 
 function people(t: TaskListItem) {
   return [...t.assignees].sort((a, b) => Number(b.is_primary) - Number(a.is_primary)).map((a) => a.profile).filter(Boolean) as { id: string; full_name: string; avatar_url: string | null }[];
+}
+
+/** Opens the task's reference link straight from the list. */
+export function ReferenceChip({ task, className }: { task: TaskListItem; className?: string }) {
+  const links = task.reference_links ?? [];
+  if (!links.length) return null;
+  const first = links[0];
+  return (
+    <a
+      href={first.url} target="_blank" rel="noopener noreferrer" draggable={false}
+      onClick={(e) => e.stopPropagation()}
+      title={links.map((l) => l.url).join('\n')}
+      className={cn('inline-flex max-w-full items-center gap-1 rounded-md bg-navy-50 px-1.5 py-0.5 text-xs font-medium text-navy-700 hover:bg-navy-100', className)}
+    >
+      <Link2 className="h-3 w-3 shrink-0" />
+      <span className="truncate">{linkProvider(first.url)}</span>
+      {links.length > 1 && <span className="text-navy-500">+{links.length - 1}</span>}
+    </a>
+  );
 }
 
 /* ------------------------------------------------------------------ card (employee) */
@@ -47,6 +66,7 @@ export function TaskCard({ task, showActions = true }: { task: TaskListItem; sho
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-600">
         {task.client && <span className="inline-flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5 text-slate-400" />{task.client.name}</span>}
         <DeadlineBadge deadline={task.deadline} status={task.status} tz={tz} />
+        <ReferenceChip task={task} />
         {task.revision_count > 0 && <span className="inline-flex items-center gap-1 text-xs text-orange-700"><RotateCcw className="h-3 w-3" /> {task.revision_count} revision{task.revision_count > 1 ? 's' : ''}</span>}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
@@ -87,6 +107,7 @@ export function TaskTable({ tasks, emptyText = 'No tasks match these filters.' }
                     <div className="truncate font-medium text-slate-900 hover:text-navy-800">{t.title}</div>
                     <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500"><span className="font-mono">#{t.task_number}</span><CategoryBadge category={t.category} /></div>
                   </Link>
+                  <ReferenceChip task={t} className="mt-1" />
                 </td>
                 <td className="px-3 py-2.5 text-slate-600">{t.client?.name ?? <span className="text-slate-400">—</span>}</td>
                 <td className="px-3 py-2.5"><AvatarStack people={people(t)} /></td>
@@ -113,6 +134,7 @@ export function TaskTable({ tasks, emptyText = 'No tasks match these filters.' }
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <StatusMenu task={toRef(t)} />
               <DeadlineBadge deadline={t.deadline} status={t.status} tz={session.tz} />
+              <ReferenceChip task={t} />
               <AvatarStack people={people(t)} size={22} />
             </div>
             </div>
@@ -193,6 +215,7 @@ export function KanbanBoard({ tasks }: { tasks: TaskListItem[] }) {
                       <DeleteTaskButton task={t} size="sm" className="-mt-0.5 -mr-1" />
                     </div>
                     <div className="mt-1 truncate text-xs text-slate-500">#{t.task_number} · {t.client?.name ?? 'No client'}</div>
+                    <ReferenceChip task={t} className="mt-1.5" />
                     <div className="mt-2.5 flex items-center justify-between gap-2">
                       <DeadlineBadge deadline={t.deadline} status={statusOf(t)} tz={session.tz} />
                       <AvatarStack people={people(t)} size={22} max={2} />

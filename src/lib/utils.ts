@@ -57,7 +57,13 @@ export function linkProvider(url?: string | null): string {
   if (h.includes('frame.io')) return 'Frame.io';
   if (h.includes('wetransfer')) return 'WeTransfer';
   if (h.includes('youtube') || h.includes('youtu.be')) return 'YouTube';
-  return h || 'Link';
+  if (h.includes('instagram')) return 'Instagram';
+  if (h.includes('tiktok')) return 'TikTok';
+  if (h.includes('pinterest') || h.includes('pin.it')) return 'Pinterest';
+  if (h.includes('behance')) return 'Behance';
+  if (h.includes('figma')) return 'Figma';
+  if (h.includes('canva')) return 'Canva';
+  return h.replace(/^www\./, '') || 'Link';
 }
 
 export function sanitizeFileName(name: string) {

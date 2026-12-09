@@ -91,7 +91,7 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
     const { created, failed, tasks } = res.data!;
     if (created) toast.success(`${created} task${created > 1 ? 's' : ''} assigned`);
     // One WhatsApp message per person, listing all of their new tasks.
-    const byPerson = new Map<string, { taskNumber: number; title: string; clientName: string | null; deadline: string | null; priority: TaskPriority; taskId: string }[]>();
+    const byPerson = new Map<string, { taskNumber: number; title: string; clientName: string | null; deadline: string | null; priority: TaskPriority; taskId: string; links: string[] }[]>();
     for (const t of tasks) {
       const r = filled[t.index];
       const list = byPerson.get(r.assignee) ?? [];
@@ -99,6 +99,7 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
         taskNumber: t.task_number, title: r.title.trim(), taskId: t.id, priority: r.priority,
         clientName: lookups.clients.find((c) => c.id === r.client_id)?.name ?? null,
         deadline: zonedInputToIso(r.deadline, tz),
+        links: cleanLinks(r),
       });
       byPerson.set(r.assignee, list);
     }

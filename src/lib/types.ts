@@ -107,6 +107,8 @@ export interface TaskListItem {
   category: { id: string; name: string; color: string; icon: string; slug: string } | null;
   assignees: { is_primary: boolean; profile: PersonLite | null }[];
   assigner: PersonLite | null;
+  /** Reference links added when the task was assigned (filled in by listTasks) */
+  reference_links?: { url: string; name: string }[];
 }
 
 export interface Attachment {
