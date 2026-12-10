@@ -51,8 +51,7 @@ function CategoryDialog({ category, onClose }: { category: Category | null; onCl
     });
     setBusy(false);
     if (!r.ok) { toast.error(r.error); return; }
-    toast.success(r.message); onClose(); router.refresh();
-  }
+    toast.success(r.message); onClose();  }
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -96,7 +95,7 @@ function CategoryDialog({ category, onClose }: { category: Category | null; onCl
           </div>
         </DialogBody>
         <DialogFooter>
-          {category && !category.is_system && <Button variant="ghost" className="mr-auto text-red-600" onClick={async () => { if (!confirm('Delete category? (Deactivated instead if tasks use it)')) return; const r = await deleteCategoryAction(category.id); if (!r.ok) toast.error(r.error); else { toast.success(r.message); onClose(); router.refresh(); } }}><Trash2 className="h-4 w-4" /> Delete</Button>}
+          {category && !category.is_system && <Button variant="ghost" className="mr-auto text-red-600" onClick={async () => { if (!confirm('Delete category? (Deactivated instead if tasks use it)')) return; const r = await deleteCategoryAction(category.id); if (!r.ok) toast.error(r.error); else { toast.success(r.message); onClose(); } }}><Trash2 className="h-4 w-4" /> Delete</Button>}
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button onClick={save} loading={busy}>Save category</Button>
         </DialogFooter>

@@ -5,7 +5,11 @@ const supabaseHost = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ['web-push'],
-  experimental: { serverActions: { bodySizeLimit: '4mb' } },
+  experimental: {
+    serverActions: { bodySizeLimit: '4mb' },
+    // Re-opening a screen you visited in the last 30s is instant (live updates still refresh it)
+    staleTimes: { dynamic: 30, static: 180 },
+  },
   images: supabaseHost ? { remotePatterns: [{ protocol: 'https', hostname: supabaseHost }] } : undefined,
   async headers() {
     return [{

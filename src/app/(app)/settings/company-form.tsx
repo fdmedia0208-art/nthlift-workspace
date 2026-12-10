@@ -28,7 +28,7 @@ export function CompanySettingsForm({ settings, demoTasks }: { settings: Company
       status_labels: s.status_labels as Record<string, string>, priority_labels: s.priority_labels as Record<string, string>,
     });
     setBusy(false);
-    if (!r.ok) toast.error(r.error); else { toast.success('Settings saved'); router.refresh(); }
+    if (!r.ok) toast.error(r.error); else { toast.success('Settings saved'); }
   }
 
   return (
@@ -99,7 +99,7 @@ export function CompanySettingsForm({ settings, demoTasks }: { settings: Company
       </Card>
       <ConfirmDialog open={purgeOpen} onOpenChange={setPurgeOpen} danger title="Remove all demo data?" confirmLabel="Remove demo data" loading={busy}
         description="Deletes demo clients, their tasks, and demo user accounts. Your real data is not touched."
-        onConfirm={async () => { setBusy(true); const r = await purgeDemoDataAction(); setBusy(false); setPurgeOpen(false); if (!r.ok) toast.error(r.error); else { toast.success(r.message); router.refresh(); } }} />
+        onConfirm={async () => { setBusy(true); const r = await purgeDemoDataAction(); setBusy(false); setPurgeOpen(false); if (!r.ok) toast.error(r.error); else { toast.success(r.message); } }} />
     </div>
   );
 }

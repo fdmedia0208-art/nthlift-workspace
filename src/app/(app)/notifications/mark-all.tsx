@@ -6,5 +6,5 @@ import { markNotificationsReadAction } from '@/app/actions/misc';
 
 export function MarkAllRead() {
   const router = useRouter();
-  return <Button variant="outline" onClick={async () => { await markNotificationsReadAction(); router.refresh(); }}><CheckCheck className="h-4 w-4" /> Mark all read</Button>;
+  return <Button variant="outline" onClick={async () => { await markNotificationsReadAction(); }}><CheckCheck className="h-4 w-4" /> Mark all read</Button>;
 }

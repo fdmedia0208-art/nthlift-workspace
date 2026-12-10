@@ -78,7 +78,7 @@ function CommentItem({ c, attachments, participants, taskId, isReply }: { c: Com
         <div className="mt-1 flex gap-3">
           {!isReply && <button onClick={() => setReplying((r) => !r)} className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-navy-700"><CornerDownRight className="h-3 w-3" /> Reply</button>}
           {mine && (c.kind === 'comment' || c.kind === 'clarification') && (
-            <button onClick={async () => { if (!confirm('Delete this comment?')) return; const r = await deleteCommentAction(c.id, taskId); if (!r.ok) toast.error(r.error); else router.refresh(); }}
+            <button onClick={async () => { if (!confirm('Delete this comment?')) return; const r = await deleteCommentAction(c.id, taskId); if (!r.ok) toast.error(r.error); }}
               className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-red-600"><Trash2 className="h-3 w-3" /> Delete</button>
           )}
         </div>
@@ -119,7 +119,6 @@ function Composer({ taskId, participants, parentId, isAssignee, onDone, compact 
       if (!r.ok) throw new Error(r.error);
       setBody(''); setFiles([]); setLink(''); setShowLink(false); setKind('comment'); setInternal(false);
       onDone?.();
-      router.refresh();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   }
 

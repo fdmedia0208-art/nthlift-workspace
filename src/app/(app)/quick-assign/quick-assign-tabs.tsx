@@ -122,7 +122,6 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
     } else {
       setRows([blank(filled[filled.length - 1]), blank(filled[filled.length - 1]), blank(filled[filled.length - 1])]);
     }
-    router.refresh();
   }
 
   return (

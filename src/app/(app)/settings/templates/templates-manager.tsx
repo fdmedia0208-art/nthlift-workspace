@@ -32,7 +32,7 @@ export function TemplatesManager({ templates, categories, clients }: { templates
                 <PriorityBadge priority={t.priority} />
                 <Button variant="ghost" size="sm" onClick={() => setEdit(t)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
                 <Button variant="ghost" size="sm" onClick={() => setEdit({ ...t, id: undefined, name: `${t.name} (copy)` })}><Copy className="h-3.5 w-3.5" /></Button>
-                <Button variant="ghost" size="sm" onClick={async () => { if (!confirm(`Delete template ${t.name}?`)) return; const r = await deleteTemplateAction(t.id); if (!r.ok) toast.error(r.error); else router.refresh(); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+                <Button variant="ghost" size="sm" onClick={async () => { if (!confirm(`Delete template ${t.name}?`)) return; const r = await deleteTemplateAction(t.id); if (!r.ok) toast.error(r.error); }}><Trash2 className="h-3.5 w-3.5" /></Button>
               </li>
             );
           })}
@@ -59,8 +59,7 @@ function TemplateDialog({ t, categories, clients, onClose }: { t: Partial<Templa
     });
     setBusy(false);
     if (!r.ok) { toast.error(r.error); return; }
-    toast.success(r.message); onClose(); router.refresh();
-  }
+    toast.success(r.message); onClose();  }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={t.id ? 'Edit template' : 'New template'} size="lg">

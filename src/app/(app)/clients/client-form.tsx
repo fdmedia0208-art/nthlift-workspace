@@ -47,8 +47,7 @@ function ClientFormDialog({ client, onClose }: { client?: Client; onClose: () =>
     if (!r.ok) { toast.error(r.error); return; }
     toast.success(r.message ?? 'Saved');
     onClose();
-    if (!client && r.data) router.push(`/clients/${r.data.id}`); else router.refresh();
-  }
+    if (!client && r.data) router.push(`/clients/${r.data.id}`); }
 
   async function onLogo(f?: File) {
     if (!f) return;

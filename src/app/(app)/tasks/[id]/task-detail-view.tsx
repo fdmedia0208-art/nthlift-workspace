@@ -61,7 +61,7 @@ export function TaskDetailView({ detail, canManage, canReview, tz }: { detail: T
     const r = await fn();
     setBusy(false);
     if (!r.ok) toast.error(r.error ?? 'Failed');
-    else { if (success || r.message) toast.success(success ?? r.message); router.refresh(); }
+    else { if (success || r.message) toast.success(success ?? r.message); }
     return r.ok;
   }
 
@@ -316,8 +316,7 @@ function EditTaskDialog({ detail, tz, onClose }: { detail: TaskDetail; tz: strin
     setBusy(false);
     if (!r.ok) { toast.error(r.error); return; }
     toast.success('Task updated — assignees are notified of deadline / urgency changes');
-    onClose(); router.refresh();
-  }
+    onClose();  }
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -374,8 +373,7 @@ function ReassignDialog({ taskId, current, onClose }: { taskId: string; current:
     setBusy(false);
     if (!r.ok) { toast.error(r.error); return; }
     toast.success('Task reassigned — everyone affected has been notified');
-    onClose(); router.refresh();
-  }
+    onClose();  }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title="Reassign task" description="Removed people lose access; new people are notified.">

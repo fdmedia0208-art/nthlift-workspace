@@ -198,7 +198,6 @@ export function TaskForm({ lookups, tz, canAssign, maxUploadMb, prefill, onDone,
       duration: wa || groupLink ? 12000 : undefined,
     });
     setSubmitting(null);
-    router.refresh();
     if (keepOpen) resetForNext();
     else onDone?.();
   }

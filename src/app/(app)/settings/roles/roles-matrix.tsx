@@ -35,7 +35,7 @@ export function RolesMatrix({ roles, permissions, granted }: {
               {roles.map((r) => (
                 <th key={r.id} className="px-3 py-2.5 text-center font-medium">
                   <div>{r.name}</div>
-                  {!r.is_system && <button className="mt-0.5 text-[11px] text-red-600 hover:underline" onClick={async () => { const x = await deleteRoleAction(r.id); if (!x.ok) toast.error(x.error); else router.refresh(); }}><Trash2 className="inline h-3 w-3" /> delete</button>}
+                  {!r.is_system && <button className="mt-0.5 text-[11px] text-red-600 hover:underline" onClick={async () => { const x = await deleteRoleAction(r.id); if (!x.ok) toast.error(x.error); }}><Trash2 className="inline h-3 w-3" /> delete</button>}
                 </th>
               ))}
             </tr></thead>
@@ -65,7 +65,7 @@ export function RolesMatrix({ roles, permissions, granted }: {
         <CardHeader title="Custom role" description="For example “Senior Editor” or “Client Servicing”." />
         <div className="flex flex-wrap gap-2 px-5 py-4">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Role name" className="max-w-xs" />
-          <Button variant="outline" disabled={!name.trim()} onClick={async () => { const r = await createRoleAction(name, ''); if (!r.ok) toast.error(r.error); else { setName(''); toast.success(r.message); router.refresh(); } }}><Plus className="h-4 w-4" /> Add role</Button>
+          <Button variant="outline" disabled={!name.trim()} onClick={async () => { const r = await createRoleAction(name, ''); if (!r.ok) toast.error(r.error); else { setName(''); toast.success(r.message); } }}><Plus className="h-4 w-4" /> Add role</Button>
         </div>
       </Card>
     </div>

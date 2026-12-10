@@ -57,22 +57,27 @@ export function StatusMenu({ task, size = 'sm', align = 'start' }: { task: TaskR
   const options = allowedTransitions(task, perms);
   const [revisionOpen, setRevisionOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  // Show the new status instantly; the server confirms in the background.
+  const [shown, setShown] = React.useState<TaskStatus>(task.status);
+  React.useEffect(() => setShown(task.status), [task.status]);
 
   async function move(s: TaskStatus) {
     if (s === 'revision_required') { setRevisionOpen(true); return; }
+    const before = shown;
+    setShown(s);
     setBusy(true);
     const r = await changeStatusAction(task.id, s);
     setBusy(false);
-    if (!r.ok) toast.error(r.error);
-    else { toast.success(`Moved to ${STATUS_META[s].label}`); router.refresh(); }
+    if (!r.ok) { setShown(before); toast.error(r.error); }
+    else { toast.success(`Moved to ${STATUS_META[s].label}`); }
   }
 
-  if (!options.length) return <StatusBadge status={task.status} labels={session.settings.status_labels} />;
+  if (!options.length) return <StatusBadge status={shown} labels={session.settings.status_labels} />;
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger disabled={busy} className={cn('inline-flex items-center gap-1 rounded-md outline-none', size === 'md' && 'text-sm')} aria-label="Change status">
-          <StatusBadge status={task.status} labels={session.settings.status_labels} className="cursor-pointer" />
+          <StatusBadge status={shown} labels={session.settings.status_labels} className={cn('cursor-pointer', busy && 'opacity-70')} />
           <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align={align}>
@@ -108,7 +113,6 @@ export function RevisionDialog({ open, onOpenChange, taskId, submissionId, onDon
     setFeedback('');
     onOpenChange(false);
     onDone?.();
-    router.refresh();
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -165,7 +169,6 @@ export function SubmitWorkDialog({ open, onOpenChange, task }: { open: boolean; 
       toast.success('Work submitted for review — your manager has been notified');
       setFiles([]); setLinks(['']); setNotes('');
       onOpenChange(false);
-      router.refresh();
     } catch (e) {
       toast.error((e as Error).message, { duration: 8000 });
     } finally {
@@ -242,8 +245,7 @@ export function QuickCommentDialog({ open, onOpenChange, task }: { open: boolean
     setBusy(false);
     if (!r.ok) { toast.error(r.error); return; }
     toast.success(clarify ? 'Clarification requested — your manager has been notified' : 'Comment added');
-    setBody(''); setClarify(false); onOpenChange(false); router.refresh();
-  }
+    setBody(''); setClarify(false); onOpenChange(false);  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title="Add comment" description={`#${task.task_number} ${task.title}`}>
@@ -276,7 +278,7 @@ export function TaskQuickActions({ task, compact }: { task: TaskRef; compact?: b
     const r = await changeStatusAction(task.id, 'in_progress');
     setBusy(false);
     if (!r.ok) toast.error(r.error);
-    else { toast.success('Task started'); router.refresh(); }
+    else { toast.success('Task started'); }
   }
 
   return (

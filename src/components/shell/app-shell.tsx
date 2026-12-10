@@ -1,5 +1,6 @@
 'use client';
 import { MaintenanceNotice } from './maintenance-notice';
+import { NavigationProgress } from './navigation-progress';
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -85,7 +86,10 @@ export function AppShell({ session, lookups, unread, reviewCount, chatUnread: in
   useRealtimeRefresh(session.userId);
 
   const sidebar = (
-    <div className="flex h-full flex-col bg-navy-900 text-navy-100" style={{ backgroundColor: session.settings.primary_color || undefined }}>
+    <div
+      className="flex h-full flex-col bg-navy-900 text-navy-100" style={{ backgroundColor: session.settings.primary_color || undefined }}
+      onClickCapture={(e) => { if ((e.target as HTMLElement).closest('a')) setMobileOpen(false); }}
+    >
       <div className="flex h-16 items-center px-5">
         <Link href="/dashboard"><Logo name={session.settings.company_name} logoUrl={session.settings.logo_url} light /></Link>
       </div>
@@ -108,6 +112,7 @@ export function AppShell({ session, lookups, unread, reviewCount, chatUnread: in
             <Link
               key={n.href}
               href={n.href}
+              prefetch
               className={cn('flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                 active ? 'bg-white/12 text-white' : 'text-navy-200 hover:bg-white/6 hover:text-white')}
             >
@@ -196,6 +201,7 @@ export function AppShell({ session, lookups, unread, reviewCount, chatUnread: in
           </header>
           <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">{children}</main>
           <MaintenanceNotice />
+          <React.Suspense fallback={null}><NavigationProgress /></React.Suspense>
         </div>
       </div>
 

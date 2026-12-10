@@ -23,7 +23,7 @@ export function ProfileForms({ profile, isManager, emailAllowed }: { profile: Pr
     setBusy(key);
     const r = await fn();
     setBusy(null);
-    if (!r.ok) toast.error(r.error); else { toast.success(r.message ?? 'Saved'); router.refresh(); }
+    if (!r.ok) toast.error(r.error); else { toast.success(r.message ?? 'Saved'); }
   }
 
   return (

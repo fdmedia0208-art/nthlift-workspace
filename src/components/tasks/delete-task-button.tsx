@@ -27,7 +27,6 @@ export function DeleteTaskButton({ task, className, size = 'md' }: {
     if (!r.ok) { toast.error(r.error); return; }
     setOpen(false);
     toast.success(`Task #${task.task_number} deleted`);
-    router.refresh();
   }
 
   return (

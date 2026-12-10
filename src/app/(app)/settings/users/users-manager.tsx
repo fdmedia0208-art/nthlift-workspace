@@ -22,7 +22,7 @@ export function UsersManager({ users, roles, teams, members, isSuperAdmin, selfI
 
   async function update(id: string, patch: Parameters<typeof updateUserAction>[1]) {
     const r = await updateUserAction(id, patch);
-    if (!r.ok) toast.error(r.error); else { toast.success(r.message); router.refresh(); }
+    if (!r.ok) toast.error(r.error); else { toast.success(r.message); }
   }
 
   return (
@@ -62,7 +62,7 @@ export function UsersManager({ users, roles, teams, members, isSuperAdmin, selfI
                         <DropdownMenuContent>
                           <DropdownMenuItem onSelect={() => update(u.id, { is_active: !u.is_active })}>{u.is_active ? 'Deactivate account' : 'Reactivate account'}</DropdownMenuItem>
                           <DropdownMenuItem onSelect={async () => { const r = await resetUserPasswordAction(u.email); if (r.ok) toast.success(r.message); else toast.error(r.error); }}><KeyRound className="h-4 w-4" /> Send password reset</DropdownMenuItem>
-                          <DropdownMenuItem danger onSelect={async () => { if (!confirm(`Delete ${u.full_name}? Only possible if they have no task history.`)) return; const r = await deleteUserAction(u.id); if (!r.ok) toast.error(r.error); else { toast.success(r.message); router.refresh(); } }}><Trash2 className="h-4 w-4" /> Delete user</DropdownMenuItem>
+                          <DropdownMenuItem danger onSelect={async () => { if (!confirm(`Delete ${u.full_name}? Only possible if they have no task history.`)) return; const r = await deleteUserAction(u.id); if (!r.ok) toast.error(r.error); else { toast.success(r.message); } }}><Trash2 className="h-4 w-4" /> Delete user</DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     )}
@@ -87,7 +87,7 @@ export function UsersManager({ users, roles, teams, members, isSuperAdmin, selfI
                     <div className="text-xs text-slate-500">Lead: {users.find((u) => u.id === t.lead_id)?.full_name ?? '—'} · {m.length} member{m.length === 1 ? '' : 's'}: {m.map((x) => x.full_name).join(', ')}</div>
                   </div>
                   <Button variant="ghost" size="sm" onClick={() => setEditTeam({ id: t.id, name: t.name, lead_id: t.lead_id, members: m.map((x) => x.id) })}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
-                  <Button variant="ghost" size="sm" onClick={async () => { if (!confirm(`Delete team ${t.name}?`)) return; const r = await deleteTeamAction(t.id); if (!r.ok) toast.error(r.error); else router.refresh(); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+                  <Button variant="ghost" size="sm" onClick={async () => { if (!confirm(`Delete team ${t.name}?`)) return; const r = await deleteTeamAction(t.id); if (!r.ok) toast.error(r.error); }}><Trash2 className="h-3.5 w-3.5" /></Button>
                 </li>
               );
             })}
@@ -116,8 +116,7 @@ function CreateUserDialog({ roles, onClose }: { roles: { id: string; name: strin
     const r = await createUserAction(f);
     setBusy(false);
     if (!r.ok) { toast.error(r.error); return; }
-    toast.success(r.message); onClose(); router.refresh();
-  }
+    toast.success(r.message); onClose();  }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title="Add user" description="Create an account with a temporary password, or email an invitation.">
@@ -155,7 +154,7 @@ function TeamDialog({ team, users, onClose }: { team: { id: string | null; name:
         </DialogBody>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button loading={busy} onClick={async () => { setBusy(true); const r = await saveTeamAction(t.id, t.name, t.lead_id, t.members); setBusy(false); if (!r.ok) toast.error(r.error); else { toast.success(r.message); onClose(); router.refresh(); } }}>Save team</Button>
+          <Button loading={busy} onClick={async () => { setBusy(true); const r = await saveTeamAction(t.id, t.name, t.lead_id, t.members); setBusy(false); if (!r.ok) toast.error(r.error); else { toast.success(r.message); onClose(); } }}>Save team</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

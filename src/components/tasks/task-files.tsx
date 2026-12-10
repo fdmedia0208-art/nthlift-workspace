@@ -37,7 +37,7 @@ export function AttachmentRow({ a, locked, canDelete }: { a: Attachment; locked?
   async function remove() {
     if (!confirm(`Remove ${a.file_name}?`)) return;
     const r = await deleteAttachmentAction(a.id);
-    if (!r.ok) toast.error(r.error); else { toast.success('Removed'); router.refresh(); }
+    if (!r.ok) toast.error(r.error); else { toast.success('Removed'); }
   }
   return (
     <li className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2">
@@ -112,8 +112,7 @@ function AddFilesDialog({ taskId, section, onClose }: { taskId: string; section:
       if (link.trim()) items.push({ kind: 'link' as const, external_url: link.trim(), file_name: link.trim() });
       const r = await addAttachmentsAction({ task_id: taskId, section, items });
       if (!r.ok) throw new Error(r.error);
-      toast.success('Added'); onClose(); router.refresh();
-    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+      toast.success('Added'); onClose();    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   }
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
@@ -157,14 +156,14 @@ export function SubmissionCard({ s, attachments, canReview, taskId, defaultOpen 
     setBusy(true);
     const r = await reviewSubmissionAction(s.id, 'approve', feedback || undefined);
     setBusy(false);
-    if (!r.ok) toast.error(r.error); else { toast.success('Approved — the version is now locked'); router.refresh(); }
+    if (!r.ok) toast.error(r.error); else { toast.success('Approved — the version is now locked'); }
   }
   async function sendFeedback() {
     if (!feedback.trim()) return;
     setBusy(true);
     const r = await addCommentAction({ task_id: taskId, body: feedback, kind: 'feedback' });
     setBusy(false);
-    if (!r.ok) toast.error(r.error); else { toast.success('Feedback added'); setFeedback(''); setFbOpen(false); router.refresh(); }
+    if (!r.ok) toast.error(r.error); else { toast.success('Feedback added'); setFeedback(''); setFbOpen(false); }
   }
 
   return (

@@ -1,4 +1,5 @@
 'use client';
+import { startNavigationProgress } from '@/components/shell/navigation-progress';
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
@@ -175,8 +176,7 @@ export function KanbanBoard({ tasks }: { tasks: TaskListItem[] }) {
     setOptimistic((o) => ({ ...o, [t.id]: col }));
     const r = await changeStatusAction(t.id, col);
     if (!r.ok) { toast.error(r.error); setOptimistic((o) => { const n = { ...o }; delete n[t.id]; return n; }); }
-    else router.refresh();
-  }
+    }
 
   return (
     <>
@@ -244,6 +244,7 @@ export function useQueryUpdater() {
       else next.set(k, v);
     }
     if (!('page' in patch)) next.delete('page');
+    startNavigationProgress();
     router.push(`${pathname}?${next.toString()}`, { scroll: false });
   }, [router, pathname, params]);
 }
