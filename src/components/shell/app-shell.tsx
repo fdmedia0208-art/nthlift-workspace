@@ -1,4 +1,5 @@
 'use client';
+import { MaintenanceNotice } from './maintenance-notice';
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -194,6 +195,7 @@ export function AppShell({ session, lookups, unread, reviewCount, chatUnread: in
             </div>
           </header>
           <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">{children}</main>
+          <MaintenanceNotice />
         </div>
       </div>
 
