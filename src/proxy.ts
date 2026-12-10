@@ -27,8 +27,10 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  // Refreshes the session cookie if needed. Do not remove.
-  const { data: { user } } = await supabase.auth.getUser();
+  // Refreshes the session cookie if needed and verifies the login token. Do not remove.
+  // getClaims() checks the signed token locally (no round trip to the auth server when keys are cached).
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims?.sub ? { id: data.claims.sub } : null;
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();

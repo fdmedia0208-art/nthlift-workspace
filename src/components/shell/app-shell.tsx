@@ -226,10 +226,14 @@ function useRealtimeRefresh(userId: string) {
   React.useEffect(() => {
     const supabase = createClient();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let stale = false;
     const refresh = () => {
+      if (document.visibilityState !== 'visible') { stale = true; return; }
       clearTimeout(timer);
-      timer = setTimeout(() => router.refresh(), 600);
+      timer = setTimeout(() => router.refresh(), 1200);
     };
+    const onVisible = () => { if (document.visibilityState === 'visible' && stale) { stale = false; refresh(); } };
+    document.addEventListener('visibilitychange', onVisible);
     const channel = supabase
       .channel(`workspace-${userId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, refresh)
@@ -241,7 +245,7 @@ function useRealtimeRefresh(userId: string) {
         refresh();
       })
       .subscribe();
-    return () => { clearTimeout(timer); supabase.removeChannel(channel); };
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); supabase.removeChannel(channel); };
   }, [userId, router]);
 }
 

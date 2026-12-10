@@ -29,22 +29,22 @@ const FALLBACK_SETTINGS: CompanySettings = {
 /** Loads the signed-in user, their profile, permissions and company settings (once per request). */
 export const getSession = cache(async (): Promise<Session | null> => {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return null;
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const userId = claimsData?.claims?.sub;
+  if (!userId) return null;
+  const user = { id: userId };
 
-  const [{ data: profile }, { data: settings }] = await Promise.all([
-    supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
+  // Profile + role permissions in one query, settings in parallel.
+  const [{ data: row }, { data: settings }] = await Promise.all([
+    supabase.from('profiles').select('*, role_perms:roles(role_permissions(permission_key))').eq('id', user.id).maybeSingle(),
     supabase.from('company_settings').select('*').eq('id', 1).maybeSingle(),
   ]);
-  if (!profile) return null;
+  if (!row) return null;
+  const { role_perms, ...profile } = row as Profile & { role_perms: { role_permissions: { permission_key: string }[] } | null };
 
-  let permissions: PermissionKey[];
-  if (profile.role_id === 'super_admin') {
-    permissions = ALL_PERMISSIONS;
-  } else {
-    const { data: rp } = await supabase.from('role_permissions').select('permission_key').eq('role_id', profile.role_id);
-    permissions = (rp ?? []).map((r: { permission_key: string }) => r.permission_key as PermissionKey);
-  }
+  const permissions: PermissionKey[] = profile.role_id === 'super_admin'
+    ? ALL_PERMISSIONS
+    : (role_perms?.role_permissions ?? []).map((r) => r.permission_key as PermissionKey);
   const s = (settings as CompanySettings | null) ?? FALLBACK_SETTINGS;
   return {
     userId: user.id,
