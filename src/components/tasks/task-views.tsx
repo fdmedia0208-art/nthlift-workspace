@@ -248,7 +248,12 @@ export function useQueryUpdater() {
   }, [router, pathname, params]);
 }
 
-export function TaskFilters({ showAssignee = true, statusOptions }: { showAssignee?: boolean; statusOptions?: { value: string; label: string }[] }) {
+export function TaskFilters({ showAssignee = true, showStatus = true, showSort = false, statusOptions, options }: {
+  showAssignee?: boolean; showStatus?: boolean; showSort?: boolean;
+  statusOptions?: { value: string; label: string }[];
+  /** Client / category choices when the shared lookups aren't loaded (e.g. employees) */
+  options?: { clients: { id: string; name: string }[]; categories: { id: string; name: string }[] };
+}) {
   const params = useSearchParams();
   const update = useQueryUpdater();
   const { lookups, session } = useApp();
@@ -267,28 +272,36 @@ export function TaskFilters({ showAssignee = true, statusOptions }: { showAssign
     { value: 'done', label: 'Approved / completed' },
     ...STATUSES.map((s) => ({ value: s, label: session.settings.status_labels[s] || STATUS_META[s].label })),
   ];
-  const active = ['q', 'status', 'priority', 'client', 'category', 'assignee'].some((k) => params.get(k));
+  const clients = options?.clients ?? lookups?.clients ?? [];
+  const categories = options?.categories ?? lookups?.categories ?? [];
+  const active = ['q', 'status', 'priority', 'client', 'category', 'assignee', 'sort'].some((k) => params.get(k));
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search title or #number" className="w-full sm:w-56" />
-      <Select value={params.get('status') ?? ''} onChange={(e) => update({ status: e.target.value })} className="w-auto">
-        {statuses.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-      </Select>
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search title or #number" className="w-full sm:w-56" type="search" />
+      {showStatus && (
+        <Select value={params.get('status') ?? ''} onChange={(e) => update({ status: e.target.value })} className="w-auto">
+          {statuses.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+        </Select>
+      )}
       <Select value={params.get('priority') ?? ''} onChange={(e) => update({ priority: e.target.value })} className="w-auto">
         <option value="">Any priority</option>
         {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_META[p].label}</option>)}
       </Select>
+      {clients.length > 0 && (
+        <Select value={params.get('client') ?? ''} onChange={(e) => update({ client: e.target.value })} className="w-auto max-w-44">
+          <option value="">All clients</option>
+          {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
+      )}
+      {categories.length > 0 && (
+        <Select value={params.get('category') ?? ''} onChange={(e) => update({ category: e.target.value })} className="w-auto max-w-44">
+          <option value="">All categories</option>
+          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
+      )}
       {lookups && (
         <>
-          <Select value={params.get('client') ?? ''} onChange={(e) => update({ client: e.target.value })} className="w-auto max-w-44">
-            <option value="">All clients</option>
-            {lookups.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </Select>
-          <Select value={params.get('category') ?? ''} onChange={(e) => update({ category: e.target.value })} className="w-auto max-w-44">
-            <option value="">All categories</option>
-            {lookups.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </Select>
           {showAssignee && (
             <Select value={params.get('assignee') ?? ''} onChange={(e) => update({ assignee: e.target.value })} className="w-auto max-w-44">
               <option value="">Everyone</option>
@@ -297,8 +310,15 @@ export function TaskFilters({ showAssignee = true, statusOptions }: { showAssign
           )}
         </>
       )}
+      {showSort && (
+        <Select value={params.get('sort') ?? ''} onChange={(e) => update({ sort: e.target.value })} className="w-auto" aria-label="Sort">
+          <option value="">Sort: deadline (soonest)</option>
+          <option value="priority">Sort: priority (highest)</option>
+          <option value="created">Sort: newest first</option>
+        </Select>
+      )}
       {active && (
-        <Button variant="ghost" size="sm" onClick={() => update({ q: null, status: null, priority: null, client: null, category: null, assignee: null })}>Clear</Button>
+        <Button variant="ghost" size="sm" onClick={() => update({ q: null, status: null, priority: null, client: null, category: null, assignee: null, sort: null })}>Clear</Button>
       )}
     </div>
   );
@@ -315,6 +335,24 @@ export function Pagination({ page, pageSize, total }: { page: number; pageSize: 
         <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => update({ page: String(page - 1) })}><ChevronLeft className="h-4 w-4" /> Prev</Button>
         <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => update({ page: String(page + 1) })}>Next <ChevronRight className="h-4 w-4" /></Button>
       </div>
+    </div>
+  );
+}
+
+/** Cards / Rows switch; remembers the choice in a cookie for next time. */
+export function ViewToggle({ value, cookie, items }: { value: string; cookie: string; items: { value: string; label: string; icon: React.ReactNode }[] }) {
+  const update = useQueryUpdater();
+  return (
+    <div className="inline-flex rounded-lg bg-slate-100 p-1" role="group" aria-label="Layout">
+      {items.map((i) => (
+        <button
+          key={i.value} type="button" aria-pressed={value === i.value}
+          onClick={() => { document.cookie = `${cookie}=${i.value}; path=/; max-age=31536000; samesite=lax`; update({ view: i.value }); }}
+          className={cn('inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium', value === i.value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900')}
+        >
+          {i.icon}{i.label}
+        </button>
+      ))}
     </div>
   );
 }

@@ -40,7 +40,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           </div>
         }
       />
-      <div className="mb-4"><TaskFilters /></div>
+      <div className="mb-4"><TaskFilters showSort={view === 'list'} /></div>
       {view === 'board' ? (
         <>
           <KanbanBoard tasks={rows} />
