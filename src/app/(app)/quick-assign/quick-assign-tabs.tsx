@@ -1,8 +1,9 @@
 'use client';
+import { LinkListInput, cleanLinkList, looksLikeUrl } from '@/components/tasks/link-list-input';
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Check, Copy, Link2, MessageCircle, Plus, Trash2, Users, X, Zap } from 'lucide-react';
+import { Check, Copy, Link2, MessageCircle, Plus, Trash2, Users, X, Zap, FolderOpen } from 'lucide-react';
 import { Button, Card, Input, Select } from '@/components/ui/primitives';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/overlays';
 import { TaskForm } from '@/components/tasks/task-form';
@@ -24,6 +25,7 @@ interface Row {
   deadline: string;
   priority: TaskPriority;
   links: string[];
+  files: string[];
   error?: string;
 }
 
@@ -55,7 +57,7 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
   const counter = React.useRef(1);
   const blank = (prev?: Row): Row => ({
     key: counter.current++, title: '', client_id: prev?.client_id ?? '', category_id: prev?.category_id ?? lookups.categories[0]?.id ?? '',
-    assignee: '', deadline: prev?.deadline ?? deadlinePreset('tomorrow', tz), priority: prev?.priority ?? 'normal', links: [''],
+    assignee: '', deadline: prev?.deadline ?? deadlinePreset('tomorrow', tz), priority: prev?.priority ?? 'normal', links: [''], files: [''],
   });
   const [rows, setRows] = React.useState<Row[]>(() => [blank(), blank(), blank()]);
   const [busy, setBusy] = React.useState(false);
@@ -67,13 +69,13 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
   const filled = rows.filter((r) => r.title.trim());
 
   /** Accepts "drive.google.com/…" as well as full https:// links. */
-  const cleanLinks = (r: Row) => r.links.map((l) => l.trim()).filter(Boolean).map((l) => (/^https?:\/\//i.test(l) ? l : `https://${l}`));
-  const badLink = (r: Row) => cleanLinks(r).some((l) => !/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(l));
-  const setLink = (key: number, i: number, value: string) =>
-    setRows((rs) => rs.map((x) => (x.key === key ? { ...x, links: x.links.map((l, j) => (j === i ? value : l)), error: undefined } : x)));
+  const cleanLinks = (r: Row) => cleanLinkList(r.links);
+  const cleanFiles = (r: Row) => cleanLinkList(r.files);
+  const badLink = (r: Row) => !cleanLinks(r).every(looksLikeUrl);
+  const badFiles = (r: Row) => !cleanFiles(r).every(looksLikeUrl);
 
   async function submit() {
-    const invalid = filled.map((r) => ({ r, e: !r.category_id ? 'Category required' : !r.assignee ? 'Assignee required' : !r.deadline ? 'Deadline required' : badLink(r) ? 'Check the reference link — it should look like https://drive.google.com/…' : '' })).filter((x) => x.e);
+    const invalid = filled.map((r) => ({ r, e: !r.category_id ? 'Category required' : !r.assignee ? 'Assignee required' : !r.deadline ? 'Deadline required' : badFiles(r) ? 'Check the project files link — it should look like https://drive.google.com/…' : badLink(r) ? 'Check the reference link — it should look like https://www.instagram.com/…' : '' })).filter((x) => x.e);
     if (!filled.length) { toast.error('Add a title to at least one row.'); return; }
     if (invalid.length) {
       setRows((rs) => rs.map((x) => { const bad = invalid.find((i) => i.r.key === x.key); return bad ? { ...x, error: bad.e } : x; }));
@@ -85,13 +87,14 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
       title: r.title, client_id: r.client_id || null, category_id: r.category_id, primary_assignee_id: r.assignee, assignee_ids: [r.assignee],
       deadline: zonedInputToIso(r.deadline, tz), priority: r.priority, status: 'assigned',
       reference_links: cleanLinks(r).map((url) => ({ url, name: linkProvider(url) })),
+      project_links: cleanFiles(r).map((url) => ({ url, name: linkProvider(url) })),
     })));
     setBusy(false);
     if (!res.ok) { toast.error(res.error); return; }
     const { created, failed, tasks } = res.data!;
     if (created) toast.success(`${created} task${created > 1 ? 's' : ''} assigned`);
     // One WhatsApp message per person, listing all of their new tasks.
-    const byPerson = new Map<string, { taskNumber: number; title: string; clientName: string | null; deadline: string | null; priority: TaskPriority; taskId: string; links: string[] }[]>();
+    const byPerson = new Map<string, { taskNumber: number; title: string; clientName: string | null; deadline: string | null; priority: TaskPriority; taskId: string; links: string[]; files: string[] }[]>();
     for (const t of tasks) {
       const r = filled[t.index];
       const list = byPerson.get(r.assignee) ?? [];
@@ -100,6 +103,7 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
         clientName: lookups.clients.find((c) => c.id === r.client_id)?.name ?? null,
         deadline: zonedInputToIso(r.deadline, tz),
         links: cleanLinks(r),
+        files: cleanFiles(r),
       });
       byPerson.set(r.assignee, list);
     }
@@ -171,7 +175,7 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
     )}
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5">
-        <p className="text-sm text-slate-600">One row per task. Empty rows are ignored. Client, category, deadline and priority carry over when you add a row. Reference links show on the task under Files.</p>
+        <p className="text-sm text-slate-600">One row per task. Empty rows are ignored. Client, category, deadline and priority carry over when you add a row. Project files = Drive folder of the photos / videos to use. Reference = example or inspiration.</p>
         <Button onClick={submit} loading={busy}><Zap className="h-4 w-4" /> Assign {filled.length || ''} task{filled.length === 1 ? '' : 's'}</Button>
       </div>
       <div className="overflow-x-auto">
@@ -179,20 +183,19 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
           <thead>
             <tr className="border-b border-border text-left text-xs text-slate-500">
               <th className="w-8 px-3 py-2 font-medium">#</th>
-              <th className="px-2 py-2 font-medium">Title *</th>
+              <th className="min-w-[220px] px-2 py-2 font-medium">Title *</th>
               <th className="px-2 py-2 font-medium">Client</th>
               <th className="px-2 py-2 font-medium">Category *</th>
               <th className="px-2 py-2 font-medium">Assignee *</th>
               <th className="px-2 py-2 font-medium">Deadline *</th>
               <th className="px-2 py-2 font-medium">Priority</th>
-              <th className="min-w-[240px] px-2 py-2 font-medium">Reference link</th>
               <th className="w-20 px-2 py-2" />
             </tr>
           </thead>
           <tbody>
             {rows.map((r, i) => (
               <React.Fragment key={r.key}>
-                <tr className={cn('border-b border-slate-100', r.error && 'bg-red-50/60')}>
+                <tr className={cn(r.error && 'bg-red-50/60')}>
                   <td className="px-3 py-2 text-xs text-slate-400">{i + 1}</td>
                   <td className="px-2 py-2"><Input value={r.title} onChange={(e) => set(r.key, { title: e.target.value })} placeholder="Task title" aria-label={`Row ${i + 1} title`} /></td>
                   <td className="px-2 py-2">
@@ -218,26 +221,7 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
                       {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_META[p].label}</option>)}
                     </Select>
                   </td>
-                  <td className="px-2 py-2 align-top">
-                    <div className="space-y-1.5">
-                      {r.links.map((l, li) => (
-                        <div key={li} className="flex items-center gap-1">
-                          <div className="relative flex-1">
-                            <Link2 className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                            <Input value={l} onChange={(e) => setLink(r.key, li, e.target.value)} placeholder="Drive / Dropbox link" className="pl-8" inputMode="url" aria-label={`Row ${i + 1} reference link ${li + 1}`} />
-                          </div>
-                          {r.links.length > 1 && (
-                            <Button variant="ghost" size="icon" aria-label="Remove link" onClick={() => set(r.key, { links: r.links.filter((_, j) => j !== li) })}><X className="h-4 w-4" /></Button>
-                          )}
-                        </div>
-                      ))}
-                      {r.links.length < 5 && r.links[r.links.length - 1]?.trim() && (
-                        <button type="button" onClick={() => set(r.key, { links: [...r.links, ''] })} className="inline-flex items-center gap-1 text-xs font-medium text-navy-700 hover:underline">
-                          <Plus className="h-3.5 w-3.5" /> Add another link
-                        </button>
-                      )}
-                    </div>
-                  </td>
+
                   <td className="px-2 py-2">
                     <div className="flex">
                       <Button variant="ghost" size="icon" title="Duplicate row" onClick={() => setRows((rs) => { const idx = rs.findIndex((x) => x.key === r.key); const copy = { ...r, key: counter.current++, error: undefined }; return [...rs.slice(0, idx + 1), copy, ...rs.slice(idx + 1)]; })}><Copy className="h-4 w-4" /></Button>
@@ -245,7 +229,30 @@ function BulkAssign({ lookups, tz }: { lookups: Lookups; tz: string }) {
                     </div>
                   </td>
                 </tr>
-                {r.error && <tr><td /><td colSpan={8} className="px-2 pb-2 text-xs text-red-600">{r.error}</td></tr>}
+                <tr className={cn('border-b border-slate-100', r.error && 'bg-red-50/60')}>
+                  <td />
+                  <td colSpan={7} className="px-2 pb-2.5">
+                    <div className="grid gap-2 md:grid-cols-2">
+                      <div>
+                        <div className="mb-1 text-[11px] font-medium tracking-wide text-emerald-700 uppercase">Project files · Drive folder of photos / videos</div>
+                        <LinkListInput
+                          value={r.files} onChange={(files) => set(r.key, { files })}
+                          placeholder="https://drive.google.com/drive/folders/…" label={`Row ${i + 1} project files link`}
+                          icon={<FolderOpen className="h-4 w-4" />}
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 text-[11px] font-medium tracking-wide text-slate-500 uppercase">Reference · example / inspiration</div>
+                        <LinkListInput
+                          value={r.links} onChange={(links) => set(r.key, { links })}
+                          placeholder="https://www.instagram.com/p/…" label={`Row ${i + 1} reference link`}
+                          icon={<Link2 className="h-4 w-4" />}
+                        />
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+                {r.error && <tr><td /><td colSpan={7} className="px-2 pb-2 text-xs text-red-600">{r.error}</td></tr>}
               </React.Fragment>
             ))}
           </tbody>

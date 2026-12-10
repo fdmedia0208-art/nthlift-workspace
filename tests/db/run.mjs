@@ -367,6 +367,19 @@ ok((await as(designer, `select last_body from chat_overview() where channel_id =
 await sys(`update profiles set is_active = false where id = $1`, [latecomer]);
 ok((await as(latecomer, `select count(*)::int c from chat_messages`)).rows[0].c === 0, 'deactivated people can no longer read chat');
 
+
+// ------------------------------------------------------------------ Project files on assignment
+section('Project files');
+const tp = (await as(manager, `select create_task($1::jsonb) as id`, [JSON.stringify({
+  title: 'Carousel from shoot', category_id: cat['other'], assignee_ids: [editor], deadline,
+  reference_links: [{ url: 'https://www.instagram.com/p/abc/' }],
+  project_links: [{ url: 'https://drive.google.com/drive/folders/photos', name: 'Photos' }, { url: 'https://drive.google.com/drive/folders/videos' }],
+})])).rows[0].id;
+const sections = (await as(editor, `select section::text s, external_url from task_attachments where task_id = $1 order by created_at`, [tp])).rows;
+ok(sections.filter((r) => r.s === 'project').length === 2, 'project file links are saved on the task (2 Drive folders)');
+ok(sections.filter((r) => r.s === 'reference').length === 1, 'reference link is saved separately from project files');
+ok(!!(await fails(editor, `insert into task_attachments (task_id, uploaded_by, section, kind, file_name, external_url) values ($1, $2, 'project', 'link', 'x', 'https://x.com')`, [tp, editor])), 'assignees cannot change the project files (managers only)');
+
 console.log(results.join('\n'));
 console.log(`\n${passed} passed, ${failed} failed`);
 await db.end();

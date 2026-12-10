@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
-import { Building2, ChevronLeft, ChevronRight, Inbox, Link2, RotateCcw } from 'lucide-react';
+import { Building2, ChevronLeft, ChevronRight, FolderOpen, Inbox, Link2, RotateCcw } from 'lucide-react';
 import { Avatar, AvatarStack, Button, EmptyState, Input, Select } from '@/components/ui/primitives';
 import { CategoryBadge, DeadlineBadge, PriorityBadge, StatusBadge } from '@/components/task-badges';
 import { useApp } from '@/components/shell/app-context';
@@ -28,18 +28,29 @@ function people(t: TaskListItem) {
 
 /** Opens the task's reference link straight from the list. */
 export function ReferenceChip({ task, className }: { task: TaskListItem; className?: string }) {
+  const files = task.project_links ?? [];
   const links = task.reference_links ?? [];
-  if (!links.length) return null;
+  if (!files.length && !links.length) return null;
+  return (
+    <span className={cn('inline-flex max-w-full flex-wrap items-center gap-1', className)}>
+      {files.length > 0 && <LinkChip links={files} tone="files" />}
+      {links.length > 0 && <LinkChip links={links} tone="ref" />}
+    </span>
+  );
+}
+
+function LinkChip({ links, tone }: { links: { url: string; name: string }[]; tone: 'files' | 'ref' }) {
   const first = links[0];
   return (
     <a
       href={first.url} target="_blank" rel="noopener noreferrer" draggable={false}
       onClick={(e) => e.stopPropagation()}
-      title={links.map((l) => l.url).join('\n')}
-      className={cn('inline-flex max-w-full items-center gap-1 rounded-md bg-navy-50 px-1.5 py-0.5 text-xs font-medium text-navy-700 hover:bg-navy-100', className)}
+      title={`${tone === 'files' ? 'Project files' : 'Reference'}:\n${links.map((l) => l.url).join('\n')}`}
+      className={cn('inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium',
+        tone === 'files' ? 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100' : 'bg-navy-50 text-navy-700 hover:bg-navy-100')}
     >
-      <Link2 className="h-3 w-3 shrink-0" />
-      <span className="truncate">{linkProvider(first.url)}</span>
+      {tone === 'files' ? <FolderOpen className="h-3 w-3 shrink-0" /> : <Link2 className="h-3 w-3 shrink-0" />}
+      <span className="truncate">{tone === 'files' ? 'Files' : linkProvider(first.url)}</span>
       {links.length > 1 && <span className="text-navy-500">+{links.length - 1}</span>}
     </a>
   );

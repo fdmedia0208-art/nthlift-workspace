@@ -28,6 +28,7 @@ const taskInput = z.object({
   template_id: optUuid,
   duplicated_from: optUuid,
   reference_links: z.array(z.object({ url: z.string().url('Reference link must be a valid URL'), name: z.string().optional() })).default([]),
+  project_links: z.array(z.object({ url: z.string().url('Project files link must be a valid URL'), name: z.string().optional() })).max(10).default([]),
 });
 export type TaskInput = z.input<typeof taskInput>;
 
@@ -221,7 +222,7 @@ export async function deleteCommentAction(id: string, taskId: string): Promise<A
 /* ------------------------------------------------------------------ attachments */
 const attachmentInput = z.object({
   task_id: uuid,
-  section: z.enum(['reference', 'working']),
+  section: z.enum(['project', 'reference', 'working']),
   items: z.array(z.object({
     kind: z.enum(['file', 'link']),
     file_name: z.string().max(300).optional(),

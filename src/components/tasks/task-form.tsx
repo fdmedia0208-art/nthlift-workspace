@@ -1,4 +1,5 @@
 'use client';
+import { LinkListInput, cleanLinkList, looksLikeUrl } from './link-list-input';
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -50,6 +51,7 @@ export function TaskForm({ lookups, tz, canAssign, maxUploadMb, prefill, onDone,
   const [priority, setPriority] = React.useState<TaskPriority>((prefill?.priority as TaskPriority) ?? 'normal');
   const [instructions, setInstructions] = React.useState(prefill?.instructions ?? '');
   const [refLink, setRefLink] = React.useState('');
+  const [projectLinks, setProjectLinks] = React.useState<string[]>(['']);
   const [files, setFiles] = React.useState<File[]>([]);
   const [customFields, setCustomFields] = React.useState<Record<string, unknown>>((prefill?.custom_fields as Record<string, unknown>) ?? {});
   const [description, setDescription] = React.useState(prefill?.description ?? '');
@@ -106,6 +108,7 @@ export function TaskForm({ lookups, tz, canAssign, maxUploadMb, prefill, onDone,
       if (!deadline) e.deadline = 'Set a deadline';
     }
     if (refLink && !/^https?:\/\/\S+$/i.test(refLink.trim())) e.refLink = 'Links must start with https://';
+    if (!cleanLinkList(projectLinks).every(looksLikeUrl)) e.projectLinks = 'Check the link — it should look like https://drive.google.com/…';
     setErrors(e);
     return Object.keys(e).length === 0;
   }
@@ -115,6 +118,7 @@ export function TaskForm({ lookups, tz, canAssign, maxUploadMb, prefill, onDone,
     setTitle('');
     setInstructions('');
     setRefLink('');
+    setProjectLinks(['']);
     setFiles([]);
     setDescription('');
     setNotes('');
@@ -145,6 +149,7 @@ export function TaskForm({ lookups, tz, canAssign, maxUploadMb, prefill, onDone,
       template_id: templateId,
       duplicated_from: prefill?.duplicated_from ?? null,
       reference_links: refLink.trim() ? [{ url: refLink.trim(), name: linkProvider(refLink.trim()) }] : [],
+      project_links: cleanLinkList(projectLinks).map((url) => ({ url, name: linkProvider(url) })),
     };
     const res = await createTaskAction(input);
     if (!res.ok) {
@@ -170,13 +175,13 @@ export function TaskForm({ lookups, tz, canAssign, maxUploadMb, prefill, onDone,
     const wa = mode === 'assigned' && person
       ? taskWhatsappLink(person.phone, {
           recipientName: person.full_name, taskNumber: res.data!.task_number, title: title.trim(), clientName: client?.name,
-          deadline: input.deadline, priority, taskId, tz, links: refLink.trim() ? [refLink.trim()] : [],
+          deadline: input.deadline, priority, taskId, tz, links: refLink.trim() ? [refLink.trim()] : [], files: cleanLinkList(projectLinks),
         })
       : null;
     const groupLink = mode === 'assigned'
       ? whatsappShareLink(groupTasksWhatsappMessage({ tz, tasks: [{
           assigneeName: who, taskNumber: res.data!.task_number, title: title.trim(), clientName: client?.name,
-          deadline: input.deadline, priority, taskId, links: refLink.trim() ? [refLink.trim()] : [],
+          deadline: input.deadline, priority, taskId, links: refLink.trim() ? [refLink.trim()] : [], files: cleanLinkList(projectLinks),
         }] }))
       : null;
     const hint = mode === 'assigned' && person && !wa ? `Add ${person.full_name.split(' ')[0]}'s WhatsApp number in Settings → Users & teams to message them in one tap.` : null;
@@ -338,11 +343,15 @@ export function TaskForm({ lookups, tz, canAssign, maxUploadMb, prefill, onDone,
           <Textarea id="qa-instructions" rows={3} value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="What should be done? Hook, style, must-haves…" />
         </Field>
 
-        <Field label="Reference" hint="Optional — a link (Drive, Dropbox, OneDrive…) and/or files" error={errors.refLink}>
+        <Field label="Project files" hint="Optional — Drive / Dropbox folder of the photos and videos to work from" error={errors.projectLinks}>
+          <LinkListInput value={projectLinks} onChange={setProjectLinks} placeholder="https://drive.google.com/drive/folders/…" label="Project files link" icon={<FolderOpen className="h-4 w-4" />} />
+        </Field>
+
+        <Field label="Reference" hint="Optional — an example or inspiration link (Instagram, YouTube…) and/or files" error={errors.refLink}>
           <div className="flex gap-2">
             <div className="relative flex-1">
               <Link2 className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <Input value={refLink} onChange={(e) => setRefLink(e.target.value)} placeholder="https://drive.google.com/…" className="pl-8" type="url" />
+              <Input value={refLink} onChange={(e) => setRefLink(e.target.value)} placeholder="https://www.instagram.com/p/…" className="pl-8" type="url" />
             </div>
             <Button variant="outline" onClick={() => fileRef.current?.click()}><Paperclip className="h-4 w-4" /> Files</Button>
             <input ref={fileRef} type="file" multiple hidden onChange={(e) => { setFiles((f) => [...f, ...Array.from(e.target.files ?? [])]); e.target.value = ''; }} />

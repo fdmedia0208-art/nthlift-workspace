@@ -3,7 +3,7 @@ export type TaskStatus =
   | 'revision_required' | 'resubmitted' | 'approved' | 'completed';
 
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
-export type AttachmentSection = 'reference' | 'working' | 'final' | 'revision';
+export type AttachmentSection = 'project' | 'reference' | 'working' | 'final' | 'revision';
 export type SubmissionStatus = 'pending' | 'approved' | 'revision_requested' | 'superseded';
 
 export type PermissionKey =
@@ -109,6 +109,8 @@ export interface TaskListItem {
   assigner: PersonLite | null;
   /** Reference links added when the task was assigned (filled in by listTasks) */
   reference_links?: { url: string; name: string }[];
+  /** Project file links (raw photos / videos to work from) */
+  project_links?: { url: string; name: string }[];
 }
 
 export interface Attachment {

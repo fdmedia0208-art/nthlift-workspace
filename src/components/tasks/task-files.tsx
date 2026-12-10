@@ -14,7 +14,7 @@ import type { Attachment, AttachmentSection, Submission } from '@/lib/types';
 import { cn, formatBytes, linkProvider } from '@/lib/utils';
 
 const SECTION_LABEL: Record<AttachmentSection, string> = {
-  reference: 'Reference files', working: 'Working files', final: 'Final submission', revision: 'Revision files',
+  project: 'Project files', reference: 'Reference files', working: 'Working files', final: 'Final submission', revision: 'Revision files',
 };
 
 function FileGlyph({ a }: { a: Attachment }) {
@@ -65,14 +65,14 @@ export function FilesPanel({ taskId, attachments, submissions, canManage }: {
   taskId: string; attachments: Attachment[]; submissions: Submission[]; canManage: boolean;
 }) {
   const { session } = useApp();
-  const [addFor, setAddFor] = React.useState<'reference' | 'working' | null>(null);
+  const [addFor, setAddFor] = React.useState<'project' | 'reference' | 'working' | null>(null);
   const locked = new Set(submissions.filter((s) => s.is_locked).map((s) => s.id));
-  const sections: AttachmentSection[] = ['reference', 'working', 'final', 'revision'];
+  const sections: AttachmentSection[] = ['project', 'reference', 'working', 'final', 'revision'];
   return (
     <div className="space-y-5">
       {sections.map((sec) => {
         const items = attachments.filter((a) => a.section === sec);
-        const addable = sec === 'reference' || sec === 'working';
+        const addable = sec === 'reference' || sec === 'working' || (sec === 'project' && canManage);
         return (
           <div key={sec}>
             <div className="mb-2 flex items-center justify-between">
@@ -95,7 +95,7 @@ export function FilesPanel({ taskId, attachments, submissions, canManage }: {
   );
 }
 
-function AddFilesDialog({ taskId, section, onClose }: { taskId: string; section: 'reference' | 'working'; onClose: () => void }) {
+function AddFilesDialog({ taskId, section, onClose }: { taskId: string; section: 'project' | 'reference' | 'working'; onClose: () => void }) {
   const router = useRouter();
   const { session } = useApp();
   const ref = React.useRef<HTMLInputElement>(null);

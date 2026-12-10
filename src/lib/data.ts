@@ -86,18 +86,20 @@ export async function withReferenceLinks(rows: TaskListItem[]): Promise<TaskList
   if (!rows.length) return rows;
   const supabase = await createClient();
   const { data } = await supabase.from('task_attachments')
-    .select('task_id, file_name, external_url')
+    .select('task_id, section, file_name, external_url')
     .in('task_id', rows.map((r) => r.id))
-    .eq('section', 'reference').eq('kind', 'link')
+    .in('section', ['reference', 'project']).eq('kind', 'link')
     .order('created_at');
-  const byTask = new Map<string, { url: string; name: string }[]>();
-  for (const a of (data ?? []) as { task_id: string; file_name: string; external_url: string | null }[]) {
+  const refs = new Map<string, { url: string; name: string }[]>();
+  const proj = new Map<string, { url: string; name: string }[]>();
+  for (const a of (data ?? []) as { task_id: string; section: string; file_name: string; external_url: string | null }[]) {
     if (!a.external_url) continue;
-    const list = byTask.get(a.task_id) ?? [];
+    const map = a.section === 'project' ? proj : refs;
+    const list = map.get(a.task_id) ?? [];
     list.push({ url: a.external_url, name: a.file_name });
-    byTask.set(a.task_id, list);
+    map.set(a.task_id, list);
   }
-  return rows.map((r) => ({ ...r, reference_links: byTask.get(r.id) ?? [] }));
+  return rows.map((r) => ({ ...r, reference_links: refs.get(r.id) ?? [], project_links: proj.get(r.id) ?? [] }));
 }
 
 export async function getStats(from: string | null, to: string | null, mine = false): Promise<TaskStats> {
