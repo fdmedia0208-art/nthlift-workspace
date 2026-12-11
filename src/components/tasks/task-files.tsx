@@ -24,14 +24,31 @@ function FileGlyph({ a }: { a: Attachment }) {
   return <FileIcon className="h-4 w-4 text-slate-500" />;
 }
 
+/** Drive file id for files stored in Google Drive ('<task>/gdrive/<id>/<name>') */
+function driveFileId(a: Attachment) {
+  const m = a.storage_path ? /^[0-9a-f-]{36}\/gdrive\/([A-Za-z0-9_-]+)\//.exec(a.storage_path) : null;
+  return m?.[1] ?? null;
+}
+
 export function AttachmentRow({ a, locked, canDelete }: { a: Attachment; locked?: boolean; canDelete?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
+  const driveId = driveFileId(a);
+  /** Download straight away, staying on this page (works for everyone who can see the task) */
+  function downloadDirect() {
+    const link = document.createElement('a');
+    link.href = `/api/files/${a.id}?download=1`;
+    link.download = a.file_name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
   async function open() {
     setBusy(true);
-    if (a.storage_path && /^[0-9a-f-]{36}\/gdrive\//.test(a.storage_path)) {
+    if (driveId) {
+      // Opens the file in Google Drive (preview + Drive's own download button)
       setBusy(false);
-      window.open(`/api/files/${a.id}`, '_blank', 'noopener,noreferrer');
+      window.open(`https://drive.google.com/file/d/${driveId}/view`, '_blank', 'noopener,noreferrer');
       return;
     }
     const r = await getFileUrlAction(a.id);
@@ -56,9 +73,20 @@ export function AttachmentRow({ a, locked, canDelete }: { a: Attachment; locked?
         </div>
       </div>
       {locked && <Lock className="h-3.5 w-3.5 text-emerald-600" aria-label="Locked (approved)" />}
-      <Button variant="ghost" size="icon" onClick={open} aria-label={a.kind === 'link' ? 'Open link' : 'Download'}>
-        {a.kind === 'link' ? <ExternalLink className="h-4 w-4" /> : <Download className="h-4 w-4" />}
-      </Button>
+      {driveId ? (
+        <>
+          <Button variant="ghost" size="sm" onClick={open} className="hidden px-2 text-xs sm:inline-flex" title="Open in Google Drive">
+            <ExternalLink className="h-3.5 w-3.5" /> Drive
+          </Button>
+          <Button variant="ghost" size="icon" onClick={downloadDirect} aria-label="Download" title="Download">
+            <Download className="h-4 w-4" />
+          </Button>
+        </>
+      ) : (
+        <Button variant="ghost" size="icon" onClick={open} aria-label={a.kind === 'link' ? 'Open link' : 'Download'}>
+          {a.kind === 'link' ? <ExternalLink className="h-4 w-4" /> : <Download className="h-4 w-4" />}
+        </Button>
+      )}
       {canDelete && !locked && (
         <Button variant="ghost" size="icon" onClick={remove} aria-label="Remove"><Trash2 className="h-4 w-4 text-slate-400" /></Button>
       )}
