@@ -18,8 +18,12 @@ export function parseDrivePath(path: string | null | undefined) {
   return m ? { taskId: m[1], fileId: m[2] } : null;
 }
 
+/** Keys from Vercel, with any accidental spaces / line breaks from pasting removed */
+export const googleClientId = () => (process.env.GOOGLE_CLIENT_ID ?? '').trim();
+export const googleClientSecret = () => (process.env.GOOGLE_CLIENT_SECRET ?? '').trim();
+
 export function googleOAuthConfigured() {
-  return !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET;
+  return !!googleClientId() && !!googleClientSecret();
 }
 
 export class DriveNotConnected extends Error {
@@ -45,11 +49,14 @@ export async function exchangeCode(code: string, redirectUri: string) {
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       code, redirect_uri: redirectUri, grant_type: 'authorization_code',
-      client_id: process.env.GOOGLE_CLIENT_ID!, client_secret: process.env.GOOGLE_CLIENT_SECRET!,
+      client_id: googleClientId(), client_secret: googleClientSecret(),
     }),
   });
   const j = await r.json();
-  if (!r.ok) throw new Error(j.error_description || j.error || 'Google sign-in failed');
+  if (!r.ok) {
+    if (j.error === 'invalid_client') throw new Error('invalid_client: Google did not accept the Client ID / Client secret saved in Vercel');
+    throw new Error(`${j.error ?? 'error'}: ${j.error_description || 'Google sign-in failed'}`);
+  }
   return j as { access_token: string; refresh_token?: string; expires_in: number; id_token?: string; scope?: string };
 }
 
@@ -62,7 +69,7 @@ export async function accessToken(): Promise<string> {
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       refresh_token: refreshToken, grant_type: 'refresh_token',
-      client_id: process.env.GOOGLE_CLIENT_ID!, client_secret: process.env.GOOGLE_CLIENT_SECRET!,
+      client_id: googleClientId(), client_secret: googleClientSecret(),
     }),
   });
   const j = await r.json();

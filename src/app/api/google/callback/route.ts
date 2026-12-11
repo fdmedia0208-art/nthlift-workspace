@@ -37,6 +37,7 @@ export async function GET(req: NextRequest) {
     const msg = (e as Error).message ?? '';
     console.error('Google Drive connect failed', e);
     if (/has not been used in project|is disabled|accessNotConfigured|SERVICE_DISABLED/i.test(msg)) return back('api-disabled');
+    if (/invalid_client|unauthorized_client/i.test(msg)) return back('bad-keys');
     if (/insufficient|scope/i.test(msg)) return back('no-drive-permission');
     return back('failed', msg);
   }

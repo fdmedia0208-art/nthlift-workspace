@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession, can } from '@/lib/session';
-import { DRIVE_SCOPES, googleOAuthConfigured } from '@/lib/google-drive';
+import { DRIVE_SCOPES, googleClientId, googleOAuthConfigured } from '@/lib/google-drive';
 
 /** Admin starts "Connect Google Drive": send them to Google's consent screen. */
 export async function GET(req: NextRequest) {
@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
   const state = crypto.randomUUID();
   const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   url.search = new URLSearchParams({
-    client_id: process.env.GOOGLE_CLIENT_ID!,
+    client_id: googleClientId(),
     redirect_uri: `${req.nextUrl.origin}/api/google/callback`,
     response_type: 'code',
     scope: DRIVE_SCOPES.join(' '),

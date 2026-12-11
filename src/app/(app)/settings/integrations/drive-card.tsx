@@ -11,6 +11,7 @@ const MESSAGES: Record<string, [boolean, string]> = {
   cancelled: [false, 'Google sign-in was cancelled.'],
   expired: [false, 'That sign-in link expired. Please try again.'],
   failed: [false, 'Could not connect Google Drive. Please try again.'],
+  'bad-keys': [false, 'Google didn’t accept the Client secret saved in Vercel. Copy the Client secret again from Google Cloud (Clients → your client), replace GOOGLE_CLIENT_SECRET in Vercel, and tell Claude to redeploy.'],
   'api-disabled': [false, 'The Google Drive API is switched off in your Google Cloud project. Turn it on (steps in the box), wait 2 minutes, then connect again.'],
   'no-drive-permission': [false, 'Google Drive permission wasn’t given. Connect again and tick the box “See, edit, create and delete only the specific Google Drive files you use with this app”.'],
   'no-refresh-token': [false, 'Google did not give long-term access. Remove NthLift at myaccount.google.com → Security → Third-party access, then connect again.'],
