@@ -34,14 +34,9 @@ export function AttachmentRow({ a, locked, canDelete }: { a: Attachment; locked?
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
   const driveId = driveFileId(a);
-  /** Download straight away, staying on this page (works for everyone who can see the task) */
+  /** Download via Google Drive — works on phones (saves to Files / Downloads) and computers */
   function downloadDirect() {
-    const link = document.createElement('a');
-    link.href = `/api/files/${a.id}?download=1`;
-    link.download = a.file_name;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    window.open(`/api/files/${a.id}/download`, '_blank', 'noopener,noreferrer');
   }
   async function open() {
     setBusy(true);
