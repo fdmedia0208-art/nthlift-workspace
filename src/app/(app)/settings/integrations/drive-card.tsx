@@ -49,7 +49,7 @@ export function DriveCard({ keysSet, enabled, email, origin, status, detail }: {
     <Card>
       <CardHeader
         title="Google Drive file storage"
-        description="Task uploads (briefs, working files, final submissions) are saved in your Google Drive instead of Supabase — up to 5 GB per file. Files stay private: people open them through NthLift, only for tasks they can see."
+        description="Task uploads (briefs, working files, final submissions) are saved in your Google Drive instead of Supabase — up to 5 GB per file. The NthLift Workspace folder is shared as “anyone with the link can view”, so the team opens files straight in Google Drive (view and download only — no editing)."
       />
       <div className="space-y-4 px-5 py-4 text-sm">
         {problem && !enabled && (

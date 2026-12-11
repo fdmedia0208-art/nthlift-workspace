@@ -2,7 +2,7 @@ import { CheckCircle2, CircleDashed } from 'lucide-react';
 import { requirePermission } from '@/lib/session';
 import { headers } from 'next/headers';
 import { Card, CardHeader } from '@/components/ui/primitives';
-import { googleOAuthConfigured } from '@/lib/google-drive';
+import { ensureWorkspaceShared, googleOAuthConfigured } from '@/lib/google-drive';
 import { DriveCard } from './drive-card';
 
 export const metadata = { title: 'Integrations' };
@@ -19,6 +19,8 @@ function Status({ ok, label, detail }: { ok: boolean; label: string; detail: str
 export default async function IntegrationsPage({ searchParams }: { searchParams: Promise<{ drive?: string; detail?: string }> }) {
   const session = await requirePermission('settings.manage');
   const { drive, detail } = await searchParams;
+  // Existing connections: switch on link sharing for the workspace folder (one-time)
+  if (session.settings.drive_enabled) await ensureWorkspaceShared().catch((e) => console.error('Drive link sharing failed', e));
   const h = await headers();
   const origin = `${h.get('x-forwarded-proto') ?? 'https'}://${h.get('host')}`;
   return (

@@ -100,6 +100,18 @@ async function createFolder(name: string, parent: string | null, token?: string)
   return j.id as string;
 }
 
+/** "Anyone with the link can view" on a folder — everything inside inherits it (view/download only). */
+export async function shareWithLink(folderId: string, token?: string) {
+  const r = await api(`/files/${folderId}/permissions?fields=id`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'anyone', role: 'reader', allowFileDiscovery: false }),
+  }, token);
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}));
+    throw new Error(j.error?.message || 'Could not set link sharing on the Drive folder');
+  }
+}
+
 /** Root folder created right after connecting (the token is passed in directly). */
 export async function createRootFolder(token: string) {
   return createFolder('NthLift Workspace', null, token);
@@ -125,7 +137,11 @@ export async function taskFolder(task: { id: string; task_number: number; title:
   if (existing && await folderExists(existing)) return existing;
 
   let root = rootFolder;
-  if (!(await folderExists(root))) { root = await createFolder('NthLift Workspace', null); await put('root', root); }
+  if (!(await folderExists(root))) { root = await createFolder('NthLift Workspace', null); await put('root', root); await admin.from('drive_folders').delete().eq('key', 'root:shared'); }
+  // Team opens files straight in Google Drive: share the whole workspace folder by link (once)
+  if (!(await get('root:shared'))) {
+    try { await shareWithLink(root); await put('root:shared', root); } catch (e) { console.error('Drive link sharing failed', e); }
+  }
 
   const clientKey = task.client_id ? `client:${task.client_id}` : 'client:none';
   let clientFolder = await get(clientKey);
@@ -191,4 +207,14 @@ export async function trashTaskFolder(taskId: string) {
       await admin.from('drive_folders').delete().eq('key', `task:${taskId}`);
     }
   } catch { /* Drive not connected or unreachable — nothing to clean up */ }
+}
+
+/** Makes sure the workspace folder is shared by link (runs once; safe to call often). */
+export async function ensureWorkspaceShared() {
+  const { admin, rootFolder } = await credentials();
+  const { data } = await admin.from('drive_folders').select('folder_id').eq('key', 'root:shared').maybeSingle();
+  if (data?.folder_id === rootFolder) return true;
+  await shareWithLink(rootFolder);
+  await admin.from('drive_folders').upsert({ key: 'root:shared', folder_id: rootFolder });
+  return true;
 }

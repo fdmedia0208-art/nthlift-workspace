@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession, can } from '@/lib/session';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { createRootFolder, exchangeCode } from '@/lib/google-drive';
+import { createRootFolder, exchangeCode, shareWithLink } from '@/lib/google-drive';
 
 export async function GET(req: NextRequest) {
   const back = (q: string, detail?: string) => {
@@ -26,6 +26,8 @@ export async function GET(req: NextRequest) {
     const who = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: `Bearer ${tokens.access_token}` } })
       .then((r) => r.json()).catch(() => ({}));
     const root = await createRootFolder(tokens.access_token);
+    // Team opens files straight in Google Drive (view / download only)
+    await shareWithLink(root, tokens.access_token).catch((e) => console.error('Drive link sharing failed', e));
     const admin = createAdminClient();
     if (!admin) return back('no-service-key');
     const { error } = await admin.rpc('save_google_drive_connection', {
