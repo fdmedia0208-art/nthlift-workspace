@@ -7,6 +7,7 @@ import { changePasswordAction, updateMyProfileAction, updateNotificationPrefsAct
 import { uploadBrandingImage } from '@/lib/upload';
 import { NOTIFICATION_TYPES, ROLE_LABELS } from '@/lib/constants';
 import { PushSettingsCard } from '@/components/push-notifications';
+import { AppearancePicker } from '@/components/theme-controls';
 import type { Profile } from '@/lib/types';
 
 export function ProfileForms({ profile, isManager, emailAllowed }: { profile: Profile; isManager: boolean; emailAllowed: boolean }) {
@@ -28,6 +29,10 @@ export function ProfileForms({ profile, isManager, emailAllowed }: { profile: Pr
 
   return (
     <div className="space-y-5">
+      <Card>
+        <CardHeader title="Appearance" description="Light or dark screens. Saved on this device — it doesn’t change anything for anyone else." />
+        <div className="px-5 py-4"><AppearancePicker /></div>
+      </Card>
       <Card>
         <CardHeader title="Your profile" description={`${profile.email} · ${ROLE_LABELS[profile.role_id] ?? profile.role_id}`} />
         <div className="grid gap-4 px-5 py-4 sm:grid-cols-2">

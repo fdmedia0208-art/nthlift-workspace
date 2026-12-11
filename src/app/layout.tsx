@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
-import { Toaster } from 'sonner';
+import { ThemedToaster } from '@/components/theme-controls';
+import { THEME_BOOT_SCRIPT } from '@/lib/theme';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -17,10 +18,13 @@ export const viewport: Viewport = { themeColor: '#0B1F4B', width: 'device-width'
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
       <body className="min-h-dvh font-sans">
         {children}
-        <Toaster position="top-right" richColors closeButton toastOptions={{ className: 'font-sans' }} />
+        <ThemedToaster />
       </body>
     </html>
   );
