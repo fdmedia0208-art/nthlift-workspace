@@ -48,7 +48,7 @@ export function AttachmentRow({ a, locked, canDelete }: { a: Attachment; locked?
     if (driveId) {
       // Opens the file in Google Drive (preview + Drive's own download button)
       setBusy(false);
-      window.open(`https://drive.google.com/file/d/${driveId}/view`, '_blank', 'noopener,noreferrer');
+      window.open(`/api/files/${a.id}/open`, '_blank', 'noopener,noreferrer');
       return;
     }
     const r = await getFileUrlAction(a.id);
