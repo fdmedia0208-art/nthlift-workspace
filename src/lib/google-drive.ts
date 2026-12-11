@@ -50,7 +50,7 @@ export async function exchangeCode(code: string, redirectUri: string) {
   });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error_description || j.error || 'Google sign-in failed');
-  return j as { access_token: string; refresh_token?: string; expires_in: number; id_token?: string };
+  return j as { access_token: string; refresh_token?: string; expires_in: number; id_token?: string; scope?: string };
 }
 
 export async function accessToken(): Promise<string> {

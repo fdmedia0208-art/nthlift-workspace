@@ -11,15 +11,18 @@ const MESSAGES: Record<string, [boolean, string]> = {
   cancelled: [false, 'Google sign-in was cancelled.'],
   expired: [false, 'That sign-in link expired. Please try again.'],
   failed: [false, 'Could not connect Google Drive. Please try again.'],
+  'api-disabled': [false, 'The Google Drive API is switched off in your Google Cloud project. Turn it on (steps in the box), wait 2 minutes, then connect again.'],
+  'no-drive-permission': [false, 'Google Drive permission wasn’t given. Connect again and tick the box “See, edit, create and delete only the specific Google Drive files you use with this app”.'],
   'no-refresh-token': [false, 'Google did not give long-term access. Remove NthLift at myaccount.google.com → Security → Third-party access, then connect again.'],
   'missing-keys': [false, 'Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel first (steps below).'],
   'no-service-key': [false, 'The server is missing SUPABASE_SERVICE_ROLE_KEY.'],
   denied: [false, 'Only admins can connect storage.'],
 };
 
-export function DriveCard({ keysSet, enabled, email, origin, status }: {
-  keysSet: boolean; enabled: boolean; email: string | null; origin: string; status?: string;
+export function DriveCard({ keysSet, enabled, email, origin, status, detail }: {
+  keysSet: boolean; enabled: boolean; email: string | null; origin: string; status?: string; detail?: string;
 }) {
+  const [problem, setProblem] = React.useState<string | null>(null);
   const router = useRouter();
   const [confirm, setConfirm] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -27,9 +30,9 @@ export function DriveCard({ keysSet, enabled, email, origin, status }: {
   React.useEffect(() => {
     if (!status || !MESSAGES[status]) return;
     const [ok, msg] = MESSAGES[status];
-    if (ok) toast.success(msg); else toast.error(msg);
+    if (ok) toast.success(msg); else { toast.error(msg); setProblem(detail ? `${msg} Google said: “${detail}”` : msg); }
     router.replace('/settings/integrations');
-  }, [status, router]);
+  }, [status, detail, router]);
 
   async function disconnect() {
     setBusy(true);
@@ -48,6 +51,11 @@ export function DriveCard({ keysSet, enabled, email, origin, status }: {
         description="Task uploads (briefs, working files, final submissions) are saved in your Google Drive instead of Supabase — up to 5 GB per file. Files stay private: people open them through NthLift, only for tasks they can see."
       />
       <div className="space-y-4 px-5 py-4 text-sm">
+        {problem && !enabled && (
+          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-800">
+            <b>Last attempt didn’t work.</b> {problem}
+          </div>
+        )}
         {enabled ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-emerald-50 px-4 py-3">
             <div className="flex items-center gap-2.5 text-emerald-900">
@@ -74,7 +82,7 @@ export function DriveCard({ keysSet, enabled, email, origin, status }: {
         )}
 
         {!enabled && (
-          <details className="rounded-lg border border-border px-4 py-3" open={!keysSet}>
+          <details className="rounded-lg border border-border px-4 py-3" open={!keysSet || !!problem}>
             <summary className="cursor-pointer font-medium text-slate-800">Setup steps (about 10 minutes, once)</summary>
             <ol className="mt-3 list-decimal space-y-2 pl-5 text-slate-700">
               <li>Open <a className="text-blue-700 underline" href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener noreferrer">Google Cloud Console <ExternalLink className="inline h-3 w-3" /></a> signed in as the Google account with the 2 TB Drive. Create a project called <b>NthLift</b>.</li>

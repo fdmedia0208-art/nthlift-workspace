@@ -4,8 +4,10 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { createRootFolder, exchangeCode } from '@/lib/google-drive';
 
 export async function GET(req: NextRequest) {
-  const back = (q: string) => {
-    const res = NextResponse.redirect(new URL(`/settings/integrations?drive=${q}`, req.url));
+  const back = (q: string, detail?: string) => {
+    const url = new URL(`/settings/integrations?drive=${q}`, req.url);
+    if (detail) url.searchParams.set('detail', detail.slice(0, 300));
+    const res = NextResponse.redirect(url);
     res.cookies.delete({ name: 'g_oauth_state', path: '/api/google' });
     return res;
   };
@@ -19,6 +21,7 @@ export async function GET(req: NextRequest) {
   try {
     const tokens = await exchangeCode(p.get('code')!, `${req.nextUrl.origin}/api/google/callback`);
     if (!tokens.refresh_token) return back('no-refresh-token');
+    if (tokens.scope && !tokens.scope.includes('auth/drive.file')) return back('no-drive-permission');
     // Which Google account was connected (shown in Settings)
     const who = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: `Bearer ${tokens.access_token}` } })
       .then((r) => r.json()).catch(() => ({}));
@@ -31,7 +34,10 @@ export async function GET(req: NextRequest) {
     if (error) throw new Error(error.message);
     return back('connected');
   } catch (e) {
+    const msg = (e as Error).message ?? '';
     console.error('Google Drive connect failed', e);
-    return back('failed');
+    if (/has not been used in project|is disabled|accessNotConfigured|SERVICE_DISABLED/i.test(msg)) return back('api-disabled');
+    if (/insufficient|scope/i.test(msg)) return back('no-drive-permission');
+    return back('failed', msg);
   }
 }

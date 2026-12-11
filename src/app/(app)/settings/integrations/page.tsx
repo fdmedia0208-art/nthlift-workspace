@@ -16,16 +16,16 @@ function Status({ ok, label, detail }: { ok: boolean; label: string; detail: str
   );
 }
 
-export default async function IntegrationsPage({ searchParams }: { searchParams: Promise<{ drive?: string }> }) {
+export default async function IntegrationsPage({ searchParams }: { searchParams: Promise<{ drive?: string; detail?: string }> }) {
   const session = await requirePermission('settings.manage');
-  const { drive } = await searchParams;
+  const { drive, detail } = await searchParams;
   const h = await headers();
   const origin = `${h.get('x-forwarded-proto') ?? 'https'}://${h.get('host')}`;
   return (
     <div className="space-y-5">
       <DriveCard
         keysSet={googleOAuthConfigured()} enabled={!!session.settings.drive_enabled}
-        email={session.settings.drive_account_email ?? null} origin={origin} status={drive}
+        email={session.settings.drive_account_email ?? null} origin={origin} status={drive} detail={detail}
       />
       <Card>
         <CardHeader title="Integrations" description="Status is read from the server environment. Nothing is shown as connected unless its credentials are actually present." />
