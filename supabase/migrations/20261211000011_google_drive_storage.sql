@@ -33,7 +33,7 @@ begin
   end if;
   -- a different Google account has different folders
   if (select drive_account_email from public.company_settings where id = 1) is distinct from p_email then
-    delete from public.drive_folders;
+    delete from public.drive_folders where key is not null;   -- WHERE needed: the API blocks unconditioned deletes
   end if;
   insert into public.drive_folders (key, folder_id) values ('root', p_root_folder)
   on conflict (key) do update set folder_id = excluded.folder_id;
