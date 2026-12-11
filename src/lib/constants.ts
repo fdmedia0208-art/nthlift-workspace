@@ -1,5 +1,8 @@
 import type { TaskPriority, TaskStatus } from './types';
 
+/** Per-file limit when uploads go to Google Drive */
+export const DRIVE_MAX_UPLOAD_MB = 5 * 1024;
+
 export const STATUSES: TaskStatus[] = [
   'draft', 'assigned', 'acknowledged', 'in_progress', 'internal_review',
   'revision_required', 'resubmitted', 'approved', 'completed',

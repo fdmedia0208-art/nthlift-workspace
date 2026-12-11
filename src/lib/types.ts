@@ -46,6 +46,9 @@ export interface CompanySettings {
   status_labels: Partial<Record<TaskStatus, string>>;
   priority_labels: Partial<Record<TaskPriority, string>>;
   max_upload_mb: number;
+  /** Task uploads go to the connected Google Drive */
+  drive_enabled?: boolean;
+  drive_account_email?: string | null;
 }
 
 export interface Category {

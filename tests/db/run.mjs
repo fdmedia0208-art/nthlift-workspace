@@ -380,6 +380,13 @@ ok(sections.filter((r) => r.s === 'project').length === 2, 'project file links a
 ok(sections.filter((r) => r.s === 'reference').length === 1, 'reference link is saved separately from project files');
 ok(!!(await fails(editor, `insert into task_attachments (task_id, uploaded_by, section, kind, file_name, external_url) values ($1, $2, 'project', 'link', 'x', 'https://x.com')`, [tp, editor])), 'assignees cannot change the project files (managers only)');
 
+
+section('Google Drive storage secrets');
+ok(!!(await fails(manager, `select get_google_drive_credentials()`)), 'signed-in users cannot read the Drive connection token');
+ok(!!(await fails(manager, `select save_google_drive_connection('x', 'a@b.com', 'root')`)), 'signed-in users cannot change the Drive connection');
+ok(!!(await fails(manager, `select * from drive_folders`)), 'signed-in users cannot read the Drive folder map');
+ok((await as(editor, `select drive_enabled from company_settings`)).rows[0].drive_enabled === false, 'everyone can see whether Drive storage is on (it starts off)');
+
 console.log(results.join('\n'));
 console.log(`\n${passed} passed, ${failed} failed`);
 await db.end();

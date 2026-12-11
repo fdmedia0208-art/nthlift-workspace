@@ -29,6 +29,11 @@ export function AttachmentRow({ a, locked, canDelete }: { a: Attachment; locked?
   const [busy, setBusy] = React.useState(false);
   async function open() {
     setBusy(true);
+    if (a.storage_path && /^[0-9a-f-]{36}\/gdrive\//.test(a.storage_path)) {
+      setBusy(false);
+      window.open(`/api/files/${a.id}`, '_blank', 'noopener,noreferrer');
+      return;
+    }
     const r = await getFileUrlAction(a.id);
     setBusy(false);
     if (!r.ok) { toast.error(r.error); return; }

@@ -9,7 +9,7 @@ import { StatusBadge } from '@/components/task-badges';
 import { useApp } from '@/components/shell/app-context';
 import { addCommentAction, changeStatusAction, reviewSubmissionAction, submitWorkAction } from '@/app/actions/tasks';
 import { uploadTaskFile, type UploadedFile } from '@/lib/upload';
-import { ACCEPTED_FILE_TYPES, FEEDBACK_SUGGESTIONS, STATUS_META } from '@/lib/constants';
+import { ACCEPTED_FILE_TYPES, FEEDBACK_SUGGESTIONS, STATUS_META, DRIVE_MAX_UPLOAD_MB } from '@/lib/constants';
 import type { TaskStatus } from '@/lib/types';
 import { cn, formatBytes } from '@/lib/utils';
 
@@ -146,7 +146,8 @@ export function SubmitWorkDialog({ open, onOpenChange, task }: { open: boolean; 
   const [busy, setBusy] = React.useState(false);
   const [progress, setProgress] = React.useState<string | null>(null);
   const isRevision = task.revision_count > 0;
-  const maxMb = session.settings.max_upload_mb;
+  const onDrive = !!session.settings.drive_enabled;
+  const maxMb = onDrive ? DRIVE_MAX_UPLOAD_MB : session.settings.max_upload_mb;
 
   async function submit() {
     const cleanLinks = links.map((l) => l.trim()).filter(Boolean);
@@ -157,8 +158,10 @@ export function SubmitWorkDialog({ open, onOpenChange, task }: { open: boolean; 
     try {
       const uploaded: UploadedFile[] = [];
       for (let i = 0; i < files.length; i++) {
-        setProgress(`Uploading ${i + 1} of ${files.length}: ${files[i].name}`);
-        uploaded.push(await uploadTaskFile(task.id, isRevision ? 'revision' : 'final', files[i], maxMb));
+        const label = `Uploading ${i + 1} of ${files.length}: ${files[i].name}`;
+        setProgress(label);
+        uploaded.push(await uploadTaskFile(task.id, isRevision ? 'revision' : 'final', files[i], maxMb,
+          (f) => setProgress(`${label} — ${Math.round(f * 100)}%`)));
       }
       setProgress('Submitting…');
       const r = await submitWorkAction({
@@ -181,7 +184,7 @@ export function SubmitWorkDialog({ open, onOpenChange, task }: { open: boolean; 
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
       <DialogContent title={isRevision ? `Upload revision ${task.revision_count}` : 'Submit work for review'} description={`#${task.task_number} ${task.title}`}>
         <DialogBody className="space-y-4">
-          <Field label="Files" hint={`MP4, MOV, JPG, PNG, PDF, PSD, AI, ZIP, DOCX… up to ${maxMb} MB each. For large videos use a link.`}>
+          <Field label="Files" hint={onDrive ? 'MP4, MOV, JPG, PNG, PDF, PSD, AI, ZIP, DOCX… up to 5 GB each — saved to the company Google Drive.' : `MP4, MOV, JPG, PNG, PDF, PSD, AI, ZIP, DOCX… up to ${maxMb} MB each. For large videos use a link.`}>
             <div
               onClick={() => fileRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}

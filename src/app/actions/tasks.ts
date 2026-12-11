@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
+import { parseDrivePath, trashFile, trashTaskFolder } from '@/lib/google-drive';
 import { getSession, can } from '@/lib/session';
 import type { ActionResult, TaskStatus } from '@/lib/types';
 import { friendlyDbError } from '@/lib/utils';
@@ -163,7 +164,9 @@ export async function deleteTaskAction(id: string): Promise<ActionResult> {
   if (error) return { ok: false, error: friendlyDbError(error) };
   if (!count) return { ok: false, error: 'Task not found or not deletable.' };
   const paths = (files ?? []).map((f: { storage_path: string }) => f.storage_path);
-  if (paths.length) await supabase.storage.from('task-files').remove(paths);
+  const supabasePaths = paths.filter((p) => !parseDrivePath(p));
+  if (supabasePaths.length) await supabase.storage.from('task-files').remove(supabasePaths);
+  if (paths.length > supabasePaths.length) await trashTaskFolder(id);   // moves the task's Drive folder to Drive's bin
   revalidateTasks();
   return { ok: true, message: 'Task deleted' };
 }
@@ -261,7 +264,9 @@ export async function deleteAttachmentAction(id: string): Promise<ActionResult> 
   const { error, count } = await supabase.from('task_attachments').delete({ count: 'exact' }).eq('id', id);
   if (error) return { ok: false, error: friendlyDbError(error) };
   if (!count) return { ok: false, error: 'You cannot remove this file.' };
-  if (att.storage_path) await supabase.storage.from('task-files').remove([att.storage_path]);
+  const drive = parseDrivePath(att.storage_path);
+  if (drive) await trashFile(drive.fileId);
+  else if (att.storage_path) await supabase.storage.from('task-files').remove([att.storage_path]);
   revalidatePath(`/tasks/${att.task_id}`);
   return { ok: true };
 }
@@ -271,6 +276,7 @@ export async function getFileUrlAction(attachmentId: string): Promise<ActionResu
   const { data: att } = await supabase.from('task_attachments').select('storage_path, external_url, file_name').eq('id', attachmentId).maybeSingle();
   if (!att) return { ok: false, error: 'File not found or access denied' };
   if (att.external_url) return { ok: true, data: { url: att.external_url } };
+  if (parseDrivePath(att.storage_path)) return { ok: true, data: { url: `/api/files/${attachmentId}` } };
   const { data, error } = await supabase.storage.from('task-files').createSignedUrl(att.storage_path, 60 * 10, { download: att.file_name });
   if (error || !data) return { ok: false, error: error?.message ?? 'Could not create download link' };
   return { ok: true, data: { url: data.signedUrl } };
