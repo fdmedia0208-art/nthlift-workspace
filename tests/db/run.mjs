@@ -387,6 +387,20 @@ ok(!!(await fails(manager, `select save_google_drive_connection('x', 'a@b.com', 
 ok(!!(await fails(manager, `select * from drive_folders`)), 'signed-in users cannot read the Drive folder map');
 ok((await as(editor, `select drive_enabled from company_settings`)).rows[0].drive_enabled === false, 'everyone can see whether Drive storage is on (it starts off)');
 
+section('Voice notes in comments');
+{
+  const vc = (await as(editor, `insert into task_comments (task_id, author_id, body) values ($1, $2, '🎤 Voice note') returning id`, [task2, editor])).rows[0].id;
+  await as(editor, `insert into task_attachments (task_id, uploaded_by, section, kind, file_name, storage_path, mime_type, size_bytes, comment_id, duration_ms, waveform)
+    values ($1::uuid, $2, 'working', 'file', 'Voice note.m4a', $1::text || '/gdrive/abc123/Voice_note.m4a', 'audio/mp4', 48000, $3, 12400, '{10,50,100,30}')`, [task2, editor, vc]);
+  const v = (await as(manager, `select duration_ms, waveform from task_attachments where comment_id = $1`, [vc])).rows[0];
+  ok(v && v.duration_ms === 12400 && v.waveform.length === 4, 'a voice note keeps its length and waveform, and the reviewer can see it');
+  ok(!!(await fails(editor, `insert into task_attachments (task_id, uploaded_by, section, kind, file_name, storage_path, comment_id, duration_ms)
+    values ($1::uuid, $2, 'working', 'file', 'x.m4a', $1::text || '/x.m4a', $3, -5)`, [task2, editor, vc])), 'a negative voice-note length is rejected');
+  ok(!!(await fails(editor, `insert into task_attachments (task_id, uploaded_by, section, kind, file_name, storage_path, comment_id, waveform)
+    values ($1::uuid, $2, 'working', 'file', 'x.m4a', $1::text || '/x.m4a', $3, array_fill(1::smallint, array[65]))`, [task2, editor, vc])), 'a waveform longer than 64 bars is rejected');
+  ok((await as(designer, `select count(*)::int c from task_attachments where comment_id = $1`, [vc])).rows[0].c === 0, 'people outside the task cannot see its voice notes');
+}
+
 console.log(results.join('\n'));
 console.log(`\n${passed} passed, ${failed} failed`);
 await db.end();

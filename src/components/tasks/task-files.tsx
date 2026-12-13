@@ -8,6 +8,7 @@ import { Dialog, DialogBody, DialogContent, DialogFooter } from '@/components/ui
 import { useApp } from '@/components/shell/app-context';
 import { addAttachmentsAction, deleteAttachmentAction, getFileUrlAction, reviewSubmissionAction, addCommentAction } from '@/app/actions/tasks';
 import { RevisionDialog } from './task-actions';
+import { isVoiceNote } from './voice-note';
 import { uploadTaskFile } from '@/lib/upload';
 import { fmt, timeAgo } from '@/lib/dates';
 import type { Attachment, AttachmentSection, Submission } from '@/lib/types';
@@ -100,7 +101,7 @@ export function FilesPanel({ taskId, attachments, submissions, canManage }: {
   return (
     <div className="space-y-5">
       {sections.map((sec) => {
-        const items = attachments.filter((a) => a.section === sec);
+        const items = attachments.filter((a) => a.section === sec && !isVoiceNote(a));
         const addable = sec === 'reference' || sec === 'working' || (sec === 'project' && canManage);
         return (
           <div key={sec}>

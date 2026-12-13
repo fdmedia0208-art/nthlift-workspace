@@ -24,6 +24,7 @@ import type { FieldDef, PersonLite, TaskPriority, TaskStatus } from '@/lib/types
 import { ACTIVITY_LABELS, PRIORITIES, PRIORITY_META, STATUS_META } from '@/lib/constants';
 import { linkProvider } from '@/lib/utils';
 import { fmt, isoToZonedInput, timeAgo, zonedInputToIso } from '@/lib/dates';
+import { isVoiceNote } from '@/components/tasks/voice-note';
 
 export function TaskDetailView({ detail, canManage, canReview, tz }: { detail: TaskDetail; canManage: boolean; canReview: boolean; tz: string }) {
   const router = useRouter();
@@ -190,7 +191,7 @@ export function TaskDetailView({ detail, canManage, canReview, tz }: { detail: T
                 <TabsList className="border-0">
                   <TabsTrigger value="comments">Comments <span className="text-xs text-slate-400">{comments.length}</span></TabsTrigger>
                   <TabsTrigger value="versions">Submissions <span className="text-xs text-slate-400">{submissions.length}</span>{pendingCount > 0 && <span className="h-2 w-2 rounded-full bg-amber-500" />}</TabsTrigger>
-                  <TabsTrigger value="files">Files <span className="text-xs text-slate-400">{attachments.length}</span></TabsTrigger>
+                  <TabsTrigger value="files">Files <span className="text-xs text-slate-400">{attachments.filter((a) => !isVoiceNote(a)).length}</span></TabsTrigger>
                 </TabsList>
               </div>
               <div className="border-t border-border px-5 py-4">

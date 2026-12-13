@@ -180,7 +180,11 @@ const commentInput = z.object({
   kind: z.enum(['comment', 'feedback', 'clarification']).default('comment'),
   mentions: z.array(uuid).max(20).default([]),
   links: z.array(z.object({ url: z.string().url(), name: z.string().optional() })).max(10).default([]),
-  files: z.array(z.object({ storage_path: z.string().min(1), file_name: z.string(), mime_type: z.string().nullish(), size_bytes: z.number().nullish() })).max(10).default([]),
+  files: z.array(z.object({
+    storage_path: z.string().min(1), file_name: z.string(), mime_type: z.string().nullish(), size_bytes: z.number().nullish(),
+    duration_ms: z.number().int().min(0).max(3600000).nullish(),
+    waveform: z.array(z.number().int().min(0).max(100)).max(64).nullish(),
+  })).max(10).default([]),
 });
 
 export async function addCommentAction(input: z.input<typeof commentInput>): Promise<ActionResult> {
@@ -203,6 +207,7 @@ export async function addCommentAction(input: z.input<typeof commentInput>): Pro
     ...c.files.filter((f) => f.storage_path.startsWith(`${c.task_id}/`)).map((f) => ({
       task_id: c.task_id, uploaded_by: session.userId, section: 'working', kind: 'file', file_name: f.file_name,
       storage_path: f.storage_path, mime_type: f.mime_type ?? null, size_bytes: f.size_bytes ?? null, comment_id: data.id,
+      ...(f.duration_ms != null ? { duration_ms: f.duration_ms, waveform: f.waveform ?? null } : {}),
     })),
   ];
   if (attachments.length) {

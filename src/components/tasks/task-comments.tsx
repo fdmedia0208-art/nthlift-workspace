@@ -11,6 +11,7 @@ import { uploadTaskFile } from '@/lib/upload';
 import { timeAgo } from '@/lib/dates';
 import type { Attachment, Comment, PersonLite } from '@/lib/types';
 import { AttachmentRow } from './task-files';
+import { MicButton, RecordingBar, VOICE_BODY, VoiceNotePlayer, isVoiceNote, useVoiceRecorder, type RecordedVoice } from './voice-note';
 import { cn } from '@/lib/utils';
 
 const KIND_BADGE: Record<string, { label: string; cls: string } | undefined> = {
@@ -60,7 +61,10 @@ function CommentItem({ c, attachments, participants, taskId, isReply }: { c: Com
   const router = useRouter();
   const { session } = useApp();
   const [replying, setReplying] = React.useState(false);
-  const files = attachments.filter((a) => a.comment_id === c.id);
+  const all = attachments.filter((a) => a.comment_id === c.id);
+  const voices = all.filter(isVoiceNote);
+  const files = all.filter((a) => !isVoiceNote(a));
+  const showBody = !(voices.length > 0 && c.body.trim() === VOICE_BODY);
   const badge = KIND_BADGE[c.kind];
   const mine = c.author?.id === session.userId;
   return (
@@ -73,7 +77,12 @@ function CommentItem({ c, attachments, participants, taskId, isReply }: { c: Com
           {badge && <Badge className={badge.cls}>{badge.label}</Badge>}
           {c.is_internal && <Badge className="bg-amber-100 text-amber-900 ring-amber-200"><Lock className="h-3 w-3" /> Internal note</Badge>}
         </div>
-        <p className="mt-1 text-sm whitespace-pre-wrap text-slate-700">{renderBody(c.body, participants)}</p>
+        {showBody && <p className="mt-1 text-sm whitespace-pre-wrap text-slate-700">{renderBody(c.body, participants)}</p>}
+        {voices.length > 0 && (
+          <div className="mt-1.5 space-y-1.5">
+            {voices.map((a) => <VoiceNotePlayer key={a.id} a={a} avatar={{ name: c.author?.full_name, src: c.author?.avatar_url }} />)}
+          </div>
+        )}
         {files.length > 0 && <ul className="mt-2 space-y-1.5">{files.map((a) => <AttachmentRow key={a.id} a={a} />)}</ul>}
         <div className="mt-1 flex gap-3">
           {!isReply && <button onClick={() => setReplying((r) => !r)} className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-navy-700"><CornerDownRight className="h-3 w-3" /> Reply</button>}
@@ -103,6 +112,23 @@ function Composer({ taskId, participants, parentId, isAssignee, onDone, compact 
   const [showLink, setShowLink] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [mentionOpen, setMentionOpen] = React.useState(false);
+  const [voiceProgress, setVoiceProgress] = React.useState<number | null>(null);
+  const recorder = useVoiceRecorder(sendVoice);
+
+  async function sendVoice(v: RecordedVoice) {
+    setVoiceProgress(0);
+    try {
+      const u = await uploadTaskFile(taskId, 'working', v.file, session.settings.max_upload_mb, (f) => setVoiceProgress(f));
+      const r = await addCommentAction({
+        task_id: taskId, body: VOICE_BODY, parent_id: parentId ?? null, kind: internal ? 'comment' : kind, is_internal: internal, mentions: [],
+        files: [{ storage_path: u.storage_path, file_name: u.file_name, mime_type: u.mime_type, size_bytes: u.size_bytes, duration_ms: v.duration_ms, waveform: v.waveform }],
+      });
+      if (!r.ok) throw new Error(r.error);
+      toast.success('Voice note sent');
+      setKind('comment'); setInternal(false);
+      onDone?.();
+    } catch (e) { toast.error((e as Error).message); } finally { setVoiceProgress(null); }
+  }
 
   async function send() {
     if (!body.trim()) return;
@@ -142,6 +168,14 @@ function Composer({ taskId, participants, parentId, isAssignee, onDone, compact 
           {showLink && <Input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" className="h-8" />}
         </div>
       )}
+      {recorder.state === 'recording' ? (
+        <div className="border-t border-slate-100"><RecordingBar elapsed={recorder.elapsed} live={recorder.live} onCancel={recorder.cancel} onSend={recorder.send} /></div>
+      ) : voiceProgress !== null ? (
+        <div className="flex items-center gap-2 border-t border-slate-100 px-3 py-2.5 text-xs text-slate-500">
+          <span>Sending voice note… {Math.round(voiceProgress * 100)}%</span>
+          <div className="h-1 flex-1 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${Math.max(4, voiceProgress * 100)}%` }} /></div>
+        </div>
+      ) : (
       <div className="flex flex-wrap items-center gap-1 border-t border-slate-100 px-2 py-1.5">
         <Popover open={mentionOpen} onOpenChange={setMentionOpen}>
           <PopoverTrigger className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Mention someone"><AtSign className="h-4 w-4" /></PopoverTrigger>
@@ -173,9 +207,12 @@ function Composer({ taskId, participants, parentId, isAssignee, onDone, compact 
         )}
         <div className="ml-auto flex gap-1">
           {onDone && <Button size="sm" variant="ghost" onClick={onDone}>Cancel</Button>}
-          <Button size="sm" onClick={send} loading={busy} disabled={!body.trim()}>{parentId ? 'Reply' : 'Comment'}</Button>
+          {!body.trim() && files.length === 0 && !link.trim()
+            ? <MicButton onClick={recorder.start} busy={recorder.state === 'starting'} disabled={busy} />
+            : <Button size="sm" onClick={send} loading={busy} disabled={!body.trim()}>{parentId ? 'Reply' : 'Comment'}</Button>}
         </div>
       </div>
+      )}
     </div>
   );
 }

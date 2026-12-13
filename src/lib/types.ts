@@ -128,6 +128,9 @@ export interface Attachment {
   size_bytes: number | null;
   submission_id: string | null;
   comment_id?: string | null;
+  /** voice notes: length in ms and waveform bar heights (0–100) */
+  duration_ms?: number | null;
+  waveform?: number[] | null;
   created_at: string;
   uploader: PersonLite | null;
 }
