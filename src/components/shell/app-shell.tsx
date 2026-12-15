@@ -8,7 +8,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Command } from 'cmdk';
 import {
   LayoutDashboard, ListTodo, ListChecks, Zap, Building2, Users, CalendarDays, ClipboardCheck, BarChart3, Settings,
-  Bell, Search, Plus, Menu, X, LogOut, UserCircle2, CheckCheck, FileText, Smartphone, MessagesSquare, Send, Gauge } from 'lucide-react';
+  Bell, Search, Plus, Menu, X, LogOut, UserCircle2, CheckCheck, FileText, Smartphone, MessagesSquare, Send, Gauge, HardDrive } from 'lucide-react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { AppProvider, type ClientSession, type QuickAssignPrefill } from './app-context';
 import { Logo } from './logo';
@@ -73,6 +73,7 @@ export function AppShell({ session, lookups, unread, reviewCount, chatUnread: in
     { href: '/chat', label: 'Team Chat', icon: MessagesSquare, badge: chatUnread },
     { href: '/tasks', label: 'All Tasks', icon: ListChecks, perms: ['tasks.view_all', 'tasks.view_team'] },
     { href: '/assigned', label: 'Assigned Tasks', icon: Send, perms: ['tasks.create', 'tasks.assign', 'tasks.reassign'] },
+    { href: '/storage', label: 'Storage', icon: HardDrive },
     { href: '/monitoring', label: 'Monitoring', icon: Gauge, perms: ['tasks.view_all', 'tasks.view_team', 'reviews.approve', 'reports.view'] },
     { href: '/quick-assign', label: 'Quick Assign', icon: Zap, perms: ['tasks.create'] },
     { href: '/clients', label: 'Clients', icon: Building2, perms: ['clients.manage', 'tasks.view_all'] },

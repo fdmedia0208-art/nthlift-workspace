@@ -1,6 +1,9 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { ensureClientRoots } from '@/lib/storage';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
@@ -99,6 +102,10 @@ export async function changePasswordAction(password: string): Promise<ActionResu
 }
 
 /* ------------------------------------------------------------------ clients */
+async function syncStorageFolders() {
+  try { await ensureClientRoots(); } catch (e) { console.error('Storage client folders', e); /* retried when Storage opens */ }
+}
+
 const clientInput = z.object({
   name: z.string().trim().min(1, 'Client name is required').max(160),
   logo_url: z.string().url().nullish().or(z.literal('')),
@@ -130,11 +137,14 @@ export async function saveClientAction(id: string | null, input: ClientInput): P
   if (id) {
     const { error } = await supabase.from('clients').update(row).eq('id', id);
     if (error) return { ok: false, error: friendlyDbError(error) };
+    after(syncStorageFolders); // a renamed client renames its Storage folder in Drive (same folder id)
     revalidatePath('/clients', 'layout');
+    revalidatePath('/storage', 'layout');
     return { ok: true, data: { id }, message: 'Client saved' };
   }
   const { data, error } = await supabase.from('clients').insert({ ...row, created_by: session.userId }).select('id').single();
   if (error) return { ok: false, error: error.code === '23505' ? 'A client with this name already exists.' : friendlyDbError(error) };
+  after(syncStorageFolders); // new client → its own folder in Storage (Videos / Images / Documents / Projects)
   revalidatePath('/', 'layout');
   return { ok: true, data: { id: data.id }, message: 'Client created' };
 }
@@ -144,6 +154,14 @@ export async function deleteClientAction(id: string): Promise<ActionResult> {
   if (!session || !can(session, 'clients.manage')) return { ok: false, error: 'Not allowed' };
   const supabase = await createClient();
   const { count: taskCount } = await supabase.from('tasks').select('id', { count: 'exact', head: true }).eq('client_id', id);
+  // files in Storage are never deleted automatically: a client with files is archived instead
+  const fileCount = (await createAdminClient()?.from('storage_files').select('id', { count: 'exact', head: true }).eq('client_id', id))?.count ?? 0;
+  if (fileCount) {
+    const { error } = await supabase.from('clients').update({ is_active: false }).eq('id', id);
+    if (error) return { ok: false, error: friendlyDbError(error) };
+    revalidatePath('/clients', 'layout');
+    return { ok: true, message: `Client has ${fileCount} file${fileCount === 1 ? '' : 's'} in Storage, so it was archived instead of deleted. Its files are kept.` };
+  }
   if (taskCount) {
     // keep history intact: archive instead of delete
     const { error } = await supabase.from('clients').update({ is_active: false }).eq('id', id);

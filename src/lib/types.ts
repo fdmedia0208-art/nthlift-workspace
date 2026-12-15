@@ -10,7 +10,8 @@ export type PermissionKey =
   | 'users.manage' | 'permissions.manage' | 'settings.manage' | 'activity.view'
   | 'categories.manage' | 'templates.manage' | 'clients.manage'
   | 'tasks.create' | 'tasks.assign' | 'tasks.reassign' | 'tasks.edit_any' | 'tasks.delete'
-  | 'tasks.view_all' | 'tasks.view_team' | 'reviews.approve' | 'reports.view' | 'team.view_workload';
+  | 'tasks.view_all' | 'tasks.view_team' | 'reviews.approve' | 'reports.view' | 'team.view_workload'
+  | 'storage.manage' | 'storage.view_all';
 
 export interface FieldDef {
   key: string;

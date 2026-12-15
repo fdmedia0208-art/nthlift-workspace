@@ -35,6 +35,7 @@ async function fails(userId, sql, params = []) {
   try { await as(userId, sql, params); return null; } catch (e) { return e.message; }
 }
 async function sys(sql, params = []) { return db.query(sql, params); }
+async function sysFails(sql, params = []) { try { await db.query('savepoint sf'); await db.query(sql, params); await db.query('release savepoint sf'); return null; } catch (e) { await db.query('rollback to savepoint sf').catch(() => {}); return e.message; } }
 
 async function createUser(email, name, role) {
   const r = await sys(
@@ -472,6 +473,52 @@ section('Assignment tracking — Assigned By / Assigned To');
   // Scenario 5 — reviewer view: every task has an assigner and a recipient
   const all = (await as(manager, `select t.id, t.assigned_by, (select count(*) from task_assignees a where a.task_id = t.id) n from tasks t where t.status <> 'draft'`)).rows;
   ok(all.length > 0 && all.every((t) => t.assigned_by && Number(t.n) > 0), 'S5: every assigned task has both an Assigned By and an Assigned To');
+}
+
+section('Storage — per-client access');
+{
+  const stA = (await sys(`insert into clients (name) values ('Storage Client A') returning id`)).rows[0].id;
+  const stB = (await sys(`insert into clients (name) values ('Storage Client B') returning id`)).rows[0].id;
+  const rootA = (await sys(`insert into storage_folders (client_id, name, is_root, drive_id) values ($1, 'Storage Client A', true, 'rootA_drive_id') returning id`, [stA])).rows[0].id;
+  const rootB = (await sys(`insert into storage_folders (client_id, name, is_root, drive_id) values ($1, 'Storage Client B', true, 'rootB_drive_id') returning id`, [stB])).rows[0].id;
+  const vidA = (await sys(`insert into storage_folders (client_id, parent_id, name, drive_id) values ($1, $2, 'Videos', 'vidA_drive') returning id`, [stA, rootA])).rows[0].id;
+  const janA = (await sys(`insert into storage_folders (client_id, parent_id, name, drive_id) values ($1, $2, 'January 2027', 'janA_drive') returning id`, [stA, vidA])).rows[0].id;
+  await sys(`insert into storage_files (client_id, folder_id, drive_id, name, mime_type, size_bytes) values ($1, $2, 'fileA1', 'reel.mp4', 'video/mp4', 1000), ($1, $3, 'fileA2', 'logo.png', 'image/png', 250)`, [stA, janA, rootA]);
+  await sys(`insert into storage_files (client_id, folder_id, drive_id, name, mime_type, size_bytes) values ($1, $2, 'fileB1', 'b.pdf', 'application/pdf', 500)`, [stB, rootB]);
+
+  ok(!!(await sysFails(`insert into storage_folders (client_id, name, is_root, drive_id) values ($1, 'dup root', true, 'x2')`, [stA])), 'a client can only ever have one root folder');
+  ok(!!(await sysFails(`insert into storage_folders (client_id, parent_id, name, drive_id) values ($1, $2, 'videos', 'x3')`, [stA, rootA])), 'two folders with the same name cannot sit side by side');
+
+  const count = async (who, table, client) => (await as(who, `select count(*)::int c from ${table} where client_id = $1`, [client])).rows[0].c;
+  ok(await count(manager, 'storage_files', stA) === 2 && await count(manager, 'storage_files', stB) === 1, 'an admin (Manage storage) sees every client');
+  ok(await count(editor, 'storage_files', stA) === 0 && await count(editor, 'storage_folders', stA) === 0, 'a team member with no access sees nothing');
+
+  await sys(`insert into storage_access (client_id, profile_id, level) values ($1, $2, 'viewer')`, [stA, editor]);
+  ok(await count(editor, 'storage_files', stA) === 2 && await count(editor, 'storage_files', stB) === 0, 'a viewer of Client A sees only Client A');
+  ok((await as(editor, `select storage_can($1, 'viewer') v, storage_can($1, 'editor') e`, [stA])).rows[0].v === true
+     && (await as(editor, `select storage_can($1, 'editor') e`, [stA])).rows[0].e === false, 'a viewer can view but not edit');
+  await sys(`update storage_access set level = 'editor' where client_id = $1 and profile_id = $2`, [stA, editor]);
+  ok((await as(editor, `select storage_can($1, 'editor') e, storage_can($1, 'manager') m`, [stA])).rows[0].e === true, 'an editor can edit');
+  ok((await as(editor, `select storage_level($1, $2) l`, [stA, manager])).rows[0].l === null, "nobody can look up someone else's access");
+
+  ok(!!(await fails(editor, `insert into storage_files (client_id, folder_id, drive_id, name) values ($1, $2, 'evil', 'x')`, [stA, rootA])), 'users cannot write storage rows directly (only the server can)');
+  ok(!!(await fails(editor, `update storage_files set name = 'x' where client_id = $1`, [stA])), 'users cannot rename rows directly');
+  ok(!!(await fails(editor, `insert into storage_access (client_id, profile_id, level) values ($1, $2, 'editor')`, [stB, editor])), 'users cannot grant themselves access');
+
+  const stats = (await as(manager, `select * from storage_client_stats() where client_id = $1`, [stA])).rows[0];
+  ok(stats && Number(stats.files) === 2 && Number(stats.folders) === 2 && Number(stats.bytes) === 1250 && stats.root_id === rootA, 'dashboard totals per client are right');
+  ok((await as(editor, `select count(*)::int c from storage_client_stats() where client_id in ($1, $2)`, [stA, stB])).rows[0].c === 1, 'the dashboard lists only clients you can open');
+  ok((await as(editor, `select storage_folder_path($1) p`, [janA])).rows[0].p === 'Storage Client A / Videos / January 2027', 'search results can show the folder path');
+  ok((await as(designer, `select storage_folder_path($1) p`, [janA])).rows[0].p === null, 'paths are hidden from people without access');
+
+  await sys(`update clients set name = 'Storage Client A Renamed' where id = $1`, [stA]);
+  const root = (await sys(`select name, drive_id from storage_folders where id = $1`, [rootA])).rows[0];
+  ok(root.name === 'Storage Client A Renamed' && root.drive_id === 'rootA_drive_id', 'renaming a client renames its root folder and keeps the same Drive folder id');
+
+  await sys(`update clients set is_active = false where id = $1`, [stA]);
+  ok(await count(editor, 'storage_files', stA) === 0 && await count(manager, 'storage_files', stA) === 2, 'archived client: files kept, only admins can open them');
+  await sys(`update clients set is_active = true where id = $1`, [stA]);
+  ok(await count(editor, 'storage_files', stA) === 2, 'restoring the client restores access');
 }
 
 console.log(results.join('\n'));

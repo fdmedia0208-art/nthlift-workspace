@@ -125,6 +125,7 @@ async function folderExists(id: string) {
 }
 
 const cleanName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled';
+export const cleanDriveName = cleanName;
 
 /** NthLift Workspace / <Client> / #<number> <title>  — created on first upload, then reused. */
 export async function taskFolder(task: { id: string; task_number: number; title: string; client_id: string | null; client_name: string | null }) {
@@ -250,4 +251,125 @@ export async function ensureWorkspaceShared() {
   await shareWithLink(rootFolder);
   await admin.from('drive_folders').upsert({ key: 'root:shared', folder_id: rootFolder });
   return true;
+}
+
+/* ------------------------------------------------------------------ Storage module helpers */
+/** A Drive failure, sorted into something we can explain to people. */
+export class DriveError extends Error {
+  constructor(public kind: 'auth' | 'quota' | 'not_found' | 'forbidden' | 'rate' | 'unavailable' | 'other', message: string) { super(message); }
+}
+
+async function driveJson<T>(r: Response, what: string): Promise<T> {
+  if (r.ok) return (r.status === 204 ? {} : await r.json()) as T;
+  const j = await r.json().catch(() => ({})) as { error?: { message?: string; errors?: { reason?: string }[] } };
+  const reason = j.error?.errors?.[0]?.reason ?? '';
+  if (r.status === 401) throw new DriveError('auth', 'Google Drive access expired — an admin needs to reconnect it in Settings → Integrations.');
+  if (reason === 'storageQuotaExceeded' || reason === 'quotaExceeded') throw new DriveError('quota', 'Google Drive is full. Free up space in the connected Google account, then try again.');
+  if (r.status === 404) throw new DriveError('not_found', `${what}: it is no longer in Google Drive (it may have been deleted there).`);
+  if (r.status === 429 || reason === 'rateLimitExceeded' || reason === 'userRateLimitExceeded') throw new DriveError('rate', 'Google Drive is busy right now. Please try again in a moment.');
+  if (r.status === 403) throw new DriveError('forbidden', `${what}: Google Drive refused this (${j.error?.message ?? 'no permission'}).`);
+  if (r.status >= 500) throw new DriveError('unavailable', 'Google Drive is not responding right now. Please try again shortly.');
+  throw new DriveError('other', `${what}: ${j.error?.message ?? `Google Drive error ${r.status}`}`);
+}
+
+export const DRIVE_FOLDER_MIME = FOLDER;
+export type DriveItem = {
+  id: string; name: string; mimeType: string; size?: string; md5Checksum?: string; modifiedTime?: string;
+  createdTime?: string; parents?: string[]; trashed?: boolean; appProperties?: Record<string, string>;
+};
+const ITEM_FIELDS = 'id,name,mimeType,size,md5Checksum,modifiedTime,createdTime,parents,trashed,appProperties';
+
+/** "NthLift Storage" — a private top-level folder (NOT inside the link-shared workspace folder). */
+export async function storageRootFolder() {
+  const { admin } = await credentials();
+  const { data } = await admin.from('drive_folders').select('folder_id').eq('key', 'storage').maybeSingle();
+  if (data?.folder_id && await folderExists(data.folder_id)) return data.folder_id as string;
+  const id = await createFolder('NthLift Storage', null);
+  await admin.from('drive_folders').upsert({ key: 'storage', folder_id: id });
+  return id;
+}
+
+export async function driveCreateFolder(name: string, parentDriveId: string, appProperties: Record<string, string> = {}) {
+  const r = await api(`/files?fields=${ITEM_FIELDS}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: cleanName(name).slice(0, 200), mimeType: FOLDER, parents: [parentDriveId], appProperties }),
+  });
+  return driveJson<DriveItem>(r, 'Could not create the folder');
+}
+
+export async function driveGet(id: string) {
+  const r = await api(`/files/${id}?fields=${ITEM_FIELDS}`);
+  if (r.status === 404) return null;
+  return driveJson<DriveItem>(r, 'Could not read from Google Drive');
+}
+
+export async function driveRename(id: string, name: string) {
+  const r = await api(`/files/${id}?fields=${ITEM_FIELDS}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: cleanName(name).slice(0, 200) }),
+  });
+  return driveJson<DriveItem>(r, 'Could not rename');
+}
+
+export async function driveMove(id: string, toParent: string, fromParent?: string | null) {
+  const qs = new URLSearchParams({ addParents: toParent, fields: ITEM_FIELDS });
+  if (fromParent) qs.set('removeParents', fromParent);
+  const r = await api(`/files/${id}?${qs}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  return driveJson<DriveItem>(r, 'Could not move');
+}
+
+export async function driveCopy(id: string, name: string, toParent: string, appProperties: Record<string, string> = {}) {
+  const r = await api(`/files/${id}/copy?fields=${ITEM_FIELDS}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: cleanName(name).slice(0, 200), parents: [toParent], appProperties }),
+  });
+  return driveJson<DriveItem>(r, 'Could not copy');
+}
+
+/** Moves to the Drive trash (recoverable there for 30 days) — never a permanent delete. */
+export async function driveTrash(id: string) {
+  const r = await api(`/files/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
+  if (r.status === 404) return;
+  await driveJson(r, 'Could not delete');
+}
+
+/** Everything directly inside a folder that the app can see (drive.file: items the app created). */
+export async function driveList(parentDriveId: string) {
+  const out: DriveItem[] = [];
+  let pageToken: string | undefined;
+  do {
+    const qs = new URLSearchParams({
+      q: `'${parentDriveId.replace(/'/g, '')}' in parents and trashed = false`,
+      fields: `nextPageToken,files(${ITEM_FIELDS})`, pageSize: '1000', spaces: 'drive',
+    });
+    if (pageToken) qs.set('pageToken', pageToken);
+    const j = await driveJson<{ files: DriveItem[]; nextPageToken?: string }>(await api(`/files?${qs}`), 'Could not read the folder from Google Drive');
+    out.push(...j.files);
+    pageToken = j.nextPageToken;
+  } while (pageToken);
+  return out;
+}
+
+export async function driveQuota() {
+  const j = await driveJson<{ storageQuota: { limit?: string; usage?: string; usageInDrive?: string; usageInDriveTrash?: string }; user?: { emailAddress?: string } }>(
+    await api('/about?fields=storageQuota,user(emailAddress)'), 'Could not read Drive storage');
+  const q = j.storageQuota;
+  return { limit: q.limit ? Number(q.limit) : null, usage: Number(q.usage ?? 0), email: j.user?.emailAddress ?? null };
+}
+
+/** Resumable upload session for a Storage file; the browser sends the bytes straight to Google. */
+export async function driveStartUpload(opts: { parentDriveId: string; name: string; mimeType: string; size: number; origin: string; appProperties: Record<string, string> }) {
+  const r = await api(`${UPLOAD}/files?uploadType=resumable&fields=${ITEM_FIELDS}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json; charset=UTF-8',
+      'X-Upload-Content-Type': opts.mimeType || 'application/octet-stream',
+      'X-Upload-Content-Length': String(opts.size),
+      Origin: opts.origin,
+    },
+    body: JSON.stringify({ name: cleanName(opts.name).slice(0, 200) || 'file', parents: [opts.parentDriveId], appProperties: opts.appProperties }),
+  });
+  if (!r.ok) await driveJson(r, 'Could not start the upload');
+  const url = r.headers.get('location');
+  if (!url) throw new DriveError('unavailable', 'Google Drive did not return an upload link. Please try again.');
+  return url;
 }
