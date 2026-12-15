@@ -14,6 +14,19 @@ export const OPEN_STATUSES: TaskStatus[] = [
 export const DONE_STATUSES: TaskStatus[] = ['approved', 'completed'];
 export const REVIEW_STATUSES: TaskStatus[] = ['internal_review', 'resubmitted'];
 
+/** Four simple groups for monitoring: Pending → In Progress → Under Review → Completed */
+export type StatusGroup = 'pending' | 'progress' | 'review' | 'completed';
+export const STATUS_GROUPS: Record<StatusGroup, { label: string; statuses: TaskStatus[]; badge: string; hex: string }> = {
+  pending: { label: 'Pending', statuses: ['assigned', 'acknowledged'], badge: 'bg-sky-50 text-sky-700 ring-sky-200', hex: '#0EA5E9' },
+  progress: { label: 'In Progress', statuses: ['in_progress', 'revision_required'], badge: 'bg-blue-50 text-blue-700 ring-blue-200', hex: '#2563EB' },
+  review: { label: 'Under Review', statuses: ['internal_review', 'resubmitted'], badge: 'bg-amber-50 text-amber-800 ring-amber-200', hex: '#F59E0B' },
+  completed: { label: 'Completed', statuses: ['approved', 'completed'], badge: 'bg-green-50 text-green-800 ring-green-200', hex: '#16A34A' },
+};
+export function statusGroup(s: TaskStatus): StatusGroup | null {
+  for (const [k, g] of Object.entries(STATUS_GROUPS)) if (g.statuses.includes(s)) return k as StatusGroup;
+  return null;
+}
+
 export const STATUS_META: Record<TaskStatus, { label: string; badge: string; dot: string; hex: string }> = {
   draft: { label: 'Draft', badge: 'bg-slate-100 text-slate-600 ring-slate-200', dot: 'bg-slate-400', hex: '#94A3B8' },
   assigned: { label: 'Assigned', badge: 'bg-sky-50 text-sky-700 ring-sky-200', dot: 'bg-sky-500', hex: '#0EA5E9' },

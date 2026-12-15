@@ -266,12 +266,21 @@ export function TaskDetailView({ detail, canManage, canReview, tz }: { detail: T
                   )}
                 </dd>
               </div>
-              <Row label="Assigned by" value={task.assigner?.full_name ?? '—'} />
+              <Row label="Assigned by" value={task.assigner?.full_name ?? (task.status === 'draft' ? 'Not assigned yet' : '—')} />
+              {task.assigned_at && <Row label="Assigned on" value={fmt(task.assigned_at, tz, 'EEE dd MMM yyyy, HH:mm')} />}
+              {(() => {
+                // the current owner was handed the task by someone else after it was first assigned
+                const primary = (task.assignees as { is_primary: boolean; assigned_at: string; handed_by: PersonLite | null }[]).find((a) => a.is_primary);
+                return primary?.handed_by && task.assigner && primary.handed_by.id !== task.assigner.id
+                  ? <Row label="Reassigned by" value={`${primary.handed_by.full_name} · ${fmt(primary.assigned_at, tz, 'dd MMM yyyy, HH:mm')}`} />
+                  : null;
+              })()}
               <Row label="Deadline" value={fmt(task.deadline, tz, 'EEE dd MMM yyyy, HH:mm')} />
               <Row label="Created" value={`${fmt(task.created_at, tz, 'dd MMM yyyy, HH:mm')} by ${task.creator?.full_name ?? '—'}`} />
               {task.started_at && <Row label="Started" value={fmt(task.started_at, tz, 'dd MMM, HH:mm')} />}
               {task.submitted_at && <Row label="Last submitted" value={fmt(task.submitted_at, tz, 'dd MMM, HH:mm')} />}
               {task.approved_at && <Row label="Approved" value={fmt(task.approved_at, tz, 'dd MMM, HH:mm')} />}
+              {task.completed_at && <Row label="Completed" value={fmt(task.completed_at, tz, 'dd MMM yyyy, HH:mm')} />}
               <Row label="Estimated effort" value={`${task.estimated_hours ?? task.category?.estimated_hours ?? '—'} h`} />
               {submissions.some((s) => s.is_locked) && <div className="flex items-center gap-1.5 text-xs text-emerald-700"><Lock className="h-3.5 w-3.5" /> Approved version locked</div>}
             </dl>

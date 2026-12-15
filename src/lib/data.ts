@@ -5,10 +5,10 @@ import type {
   ActivityEntry, Attachment, Category, Client, Comment, PerformanceRow, PersonLite, Submission, TaskListItem,
   TaskStats, TaskStatus, Template,
 } from './types';
-import { DONE_STATUSES, OPEN_STATUSES, PAGE_SIZE, REVIEW_STATUSES } from './constants';
+import { DONE_STATUSES, OPEN_STATUSES, PAGE_SIZE, REVIEW_STATUSES, STATUS_GROUPS } from './constants';
 
 export const PERSON = 'id, full_name, avatar_url';
-export const TASK_LIST_SELECT = `id, task_number, title, status, priority, deadline, created_at, revision_count,
+export const TASK_LIST_SELECT = `id, task_number, title, status, priority, deadline, created_at, revision_count, assigned_at, completed_at,
   client:clients(id, name, logo_url),
   category:task_categories(id, name, color, icon, slug),
   assignees:task_assignees(is_primary, profile:profiles!task_assignees_profile_id_fkey(${PERSON})),
@@ -21,9 +21,14 @@ export interface TaskFilters {
   client?: string;
   category?: string;
   assignee?: string;
+  /** Assigned By (profile id) */
+  assignedBy?: string;
+  /** assignment date range [from, to) (ISO) */
+  assignedFrom?: string | null;
+  assignedTo?: string | null;
   from?: string | null;      // deadline >= (ISO)
   to?: string | null;        // deadline <  (ISO)
-  sort?: 'deadline' | 'created' | 'priority';
+  sort?: 'deadline' | 'created' | 'priority' | 'assigned';
   page?: number;
   pageSize?: number;
   includeDrafts?: boolean;
@@ -36,6 +41,9 @@ export async function listTasks(f: TaskFilters): Promise<{ rows: TaskListItem[];
   let q = supabase.from('tasks').select(select, { count: 'exact' });
 
   if (f.assignee) q = q.eq('filter_assignee.profile_id', f.assignee);
+  if (f.assignedBy) q = q.eq('assigned_by', f.assignedBy);
+  if (f.assignedFrom) q = q.gte('assigned_at', f.assignedFrom);
+  if (f.assignedTo) q = q.lt('assigned_at', f.assignedTo);
   if (f.client) q = q.eq('client_id', f.client);
   if (f.category) q = q.eq('category_id', f.category);
   if (f.priority) q = q.eq('priority', f.priority);
@@ -51,7 +59,9 @@ export async function listTasks(f: TaskFilters): Promise<{ rows: TaskListItem[];
     case 'active': case 'open': q = q.in('status', OPEN_STATUSES); break;
     case 'overdue': q = q.in('status', OPEN_STATUSES).lt('deadline', nowIso); break;
     case 'review': q = q.in('status', REVIEW_STATUSES); break;
-    case 'done': q = q.in('status', DONE_STATUSES); break;
+    case 'done': case 'completed_group': q = q.in('status', DONE_STATUSES); break;
+    case 'pending': q = q.in('status', STATUS_GROUPS.pending.statuses); break;
+    case 'progress': q = q.in('status', STATUS_GROUPS.progress.statuses); break;
     case 'today':
       q = q.not('status', 'in', inList(['draft', ...DONE_STATUSES]));
       if (f.todayRange?.from) q = q.gte('deadline', f.todayRange.from);
@@ -68,6 +78,7 @@ export async function listTasks(f: TaskFilters): Promise<{ rows: TaskListItem[];
   }
 
   if (f.sort === 'created') q = q.order('created_at', { ascending: false });
+  else if (f.sort === 'assigned') q = q.order('assigned_at', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false });
   else if (f.sort === 'priority') q = q.order('priority', { ascending: false }).order('deadline', { ascending: true, nullsFirst: false });
   else q = q.order('deadline', { ascending: true, nullsFirst: false }).order('created_at', { ascending: false });
 
@@ -166,7 +177,7 @@ export async function getTaskDetail(id: string) {
     .select(`*,
       client:clients(id, name, logo_url, brand_guidelines_url, reference_folder_url, contact_person),
       category:task_categories(id, name, color, icon, slug, field_schema, estimated_hours),
-      assignees:task_assignees(is_primary, assigned_at, profile:profiles!task_assignees_profile_id_fkey(${PERSON}, job_title, phone)),
+      assignees:task_assignees(is_primary, assigned_at, handed_by:profiles!task_assignees_assigned_by_fkey(${PERSON}), profile:profiles!task_assignees_profile_id_fkey(${PERSON}, job_title, phone)),
       assigner:profiles!tasks_assigned_by_fkey(${PERSON}),
       creator:profiles!tasks_created_by_fkey(${PERSON})`)
     .eq('id', id)

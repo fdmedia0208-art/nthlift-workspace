@@ -106,6 +106,9 @@ export interface TaskListItem {
   deadline: string | null;
   created_at: string;
   revision_count: number;
+  /** when the task was given to the assignee (never changes) */
+  assigned_at?: string | null;
+  completed_at?: string | null;
   client: { id: string; name: string; logo_url: string | null } | null;
   category: { id: string; name: string; color: string; icon: string; slug: string } | null;
   assignees: { is_primary: boolean; profile: PersonLite | null }[];

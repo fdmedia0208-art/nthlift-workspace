@@ -414,6 +414,66 @@ section('Voice notes in Team Chat');
   ok(!('duration_ms' in bad.attachments[0]) && !('waveform' in bad.attachments[0]), 'junk voice-note details are dropped');
 }
 
+section('Assignment tracking — Assigned By / Assigned To');
+{
+  const safna = await createUser('safna@nthlift.com', 'Safna Rahman', 'admin');
+  const dotm = await createUser('dotm@nthlift.com', 'DOTM', 'employee');
+  const e3 = await createUser('e3@nthlift.com', 'Emp Three', 'employee');
+  const e4 = await createUser('e4@nthlift.com', 'Emp Four', 'employee');
+  const e5 = await createUser('e5@nthlift.com', 'Emp Five', 'employee');
+  const mk = async (who, to, title) => (await as(who, `select create_task($1::jsonb) as id`, [JSON.stringify({
+    title, category_id: cat['other'], primary_assignee_id: to, assignee_ids: [to], deadline })])).rows[0].id;
+
+  // Scenario 1 — Safna assigns to DOTM
+  const s1 = await mk(safna, dotm, 'Instagram Carousel Design');
+  const r1 = (await sys(`select assigned_by, assigned_at, status from tasks where id = $1`, [s1])).rows[0];
+  ok(r1.assigned_by === safna && r1.assigned_at, 'S1: Assigned By is Safna and the assignment time is stamped automatically');
+  ok((await as(dotm, `select count(*)::int c from tasks t join task_assignees a on a.task_id = t.id where a.profile_id = $1 and t.id = $2`, [dotm, s1])).rows[0].c === 1, "S1: the task is in DOTM's My Tasks");
+  ok((await as(safna, `select count(*)::int c from tasks where assigned_by = $1 and id = $2`, [safna, s1])).rows[0].c === 1, "S1: the task is in Safna's Assigned Tasks");
+  ok((await as(manager, `select count(*)::int c from tasks where id = $1`, [s1])).rows[0].c === 1, 'S1: the task is in All Tasks');
+
+  // Scenario 2 — five tasks to five different people
+  const five = [];
+  for (const [to, t] of [[dotm, 'A'], [e3, 'B'], [e4, 'C'], [e5, 'D'], [designer, 'E']]) five.push(await mk(safna, to, `Safna task ${t}`));
+  const mine = (await as(safna, `select t.id, a.profile_id from tasks t join task_assignees a on a.task_id = t.id and a.is_primary where t.assigned_by = $1`, [safna])).rows;
+  ok(mine.length === 6, "S2: all of Safna's tasks (1 + 5) show under her Assigned Tasks");
+  const want = { [five[0]]: dotm, [five[1]]: e3, [five[2]]: e4, [five[3]]: e5, [five[4]]: designer };
+  ok(five.every((id) => mine.find((m) => m.id === id)?.profile_id === want[id]), 'S2: each shows the right person as Assigned To');
+
+  // Scenario 3 — another manager assigns to DOTM
+  const s3 = await mk(manager, dotm, 'Reel cut-down');
+  ok((await sys(`select assigned_by from tasks where id = $1`, [s3])).rows[0].assigned_by === manager, "S3: the other manager's name is Assigned By");
+  ok((await as(safna, `select count(*)::int c from tasks where assigned_by = $1 and id = $2`, [safna, s3])).rows[0].c === 0, "S3: it is not in Safna's Assigned Tasks");
+
+  // Assigned By cannot be changed by hand — not by the employee, not by an admin
+  ok(!!(await fails(dotm, `update tasks set assigned_by = $2 where id = $1`, [s1, dotm])), 'an employee cannot change Assigned By');
+  ok(!!(await fails(manager, `update tasks set assigned_by = $2, assigned_at = now() where id = $1`, [s1, manager])), 'an admin cannot change Assigned By either');
+
+  // Scenario 4 — DOTM completes; Assigned By stays
+  await as(dotm, `select change_task_status($1, 'acknowledged')`, [s1]);
+  await as(dotm, `select change_task_status($1, 'in_progress')`, [s1]);
+  const sub = (await as(dotm, `select submit_work($1, 'Done', $2::jsonb) as id`, [s1, JSON.stringify([
+    { kind: 'file', file_name: 'carousel.png', storage_path: `${s1}/final/carousel.png`, mime_type: 'image/png', size_bytes: 1000 }])])).rows[0].id;
+  await as(safna, `select review_submission($1, 'approve', 'Nice')`, [sub]);
+  const r4 = (await sys(`select status, assigned_by, assigned_at, completed_at from tasks where id = $1`, [s1])).rows[0];
+  ok(r4.status === 'completed' && r4.completed_at, 'S4: the task is Completed with a completion date');
+  ok(r4.assigned_by === safna && r4.assigned_at.getTime() === r1.assigned_at.getTime(), 'S4: Assigned By and the assignment date are unchanged');
+
+  // Reassignment keeps the original assigner and records who handed it over
+  await as(manager, `select reassign_task($1, $2)`, [five[1], e4]);
+  const rr = (await sys(`select t.assigned_by, a.assigned_by as handed_by from tasks t join task_assignees a on a.task_id = t.id and a.is_primary where t.id = $1`, [five[1]])).rows[0];
+  ok(rr.assigned_by === safna && rr.handed_by === manager, 'reassigning keeps Safna as Assigned By and records Maya as the person who handed it to the new owner');
+
+  // A team lead sees the tasks they handed to someone, even though they did not create them
+  await sys(`update task_assignees set assigned_by = $2 where task_id = $1 and is_primary`, [five[3], lead]);
+  ok((await as(lead, `select count(*)::int c from tasks where id = $1`, [five[3]])).rows[0].c === 1, 'whoever handed a task to someone can see it');
+  ok((await as(e3, `select count(*)::int c from tasks where id = $1`, [s3])).rows[0].c === 0, "employees still cannot see other people's tasks");
+
+  // Scenario 5 — reviewer view: every task has an assigner and a recipient
+  const all = (await as(manager, `select t.id, t.assigned_by, (select count(*) from task_assignees a where a.task_id = t.id) n from tasks t where t.status <> 'draft'`)).rows;
+  ok(all.length > 0 && all.every((t) => t.assigned_by && Number(t.n) > 0), 'S5: every assigned task has both an Assigned By and an Assigned To');
+}
+
 console.log(results.join('\n'));
 console.log(`\n${passed} passed, ${failed} failed`);
 await db.end();

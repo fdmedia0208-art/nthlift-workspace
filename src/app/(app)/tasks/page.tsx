@@ -16,7 +16,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const view = sp.view === 'board' ? 'board' : 'list';
   const page = Number(sp.page ?? 1);
   const filters = {
-    q: sp.q, status: sp.status, priority: sp.priority, client: sp.client, category: sp.category, assignee: sp.assignee,
+    q: sp.q, status: sp.status, priority: sp.priority, client: sp.client, category: sp.category, assignee: sp.assignee, assignedBy: sp.by,
     todayRange: periodRange('today', session.tz), includeDrafts: view === 'board' || sp.status === 'draft',
   };
   const { rows, count } = view === 'board'
@@ -40,7 +40,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
           </div>
         }
       />
-      <div className="mb-4"><TaskFilters showSort={view === 'list'} /></div>
+      <div className="mb-4"><TaskFilters showSort={view === 'list'} showAssigner /></div>
       {view === 'board' ? (
         <>
           <KanbanBoard tasks={rows} />

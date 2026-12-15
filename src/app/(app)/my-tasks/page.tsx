@@ -70,7 +70,7 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
         </Card>
       ) : view === 'rows' ? (
         <Card>
-          <TaskTable tasks={rows} />
+          <TaskTable tasks={rows} variant="mine" />
           <Pagination page={page} pageSize={PAGE_SIZE} total={count} />
         </Card>
       ) : (

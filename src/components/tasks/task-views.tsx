@@ -14,6 +14,7 @@ import { DeleteTaskButton } from './delete-task-button';
 import { PRIORITIES, PRIORITY_META, STATUSES, STATUS_META } from '@/lib/constants';
 import type { TaskListItem, TaskStatus } from '@/lib/types';
 import { cn, linkProvider } from '@/lib/utils';
+import { fmt } from '@/lib/dates';
 
 export function toRef(t: TaskListItem): TaskRef {
   return {
@@ -92,10 +93,32 @@ export function TaskCard({ task, showActions = true }: { task: TaskListItem; sho
 }
 
 /* ------------------------------------------------------------------ table (managers) */
-export function TaskTable({ tasks, emptyText = 'No tasks match these filters.' }: { tasks: TaskListItem[]; emptyText?: string }) {
+/** Small "Safna" chip for the Assigned By column. */
+function PersonCell({ p }: { p: { full_name: string; avatar_url: string | null } | null }) {
+  if (!p) return <span className="text-slate-400">—</span>;
+  return (
+    <span className="inline-flex max-w-[150px] items-center gap-1.5 text-slate-700">
+      <Avatar name={p.full_name} src={p.avatar_url} size={22} className="ring-0" />
+      <span className="truncate">{p.full_name}</span>
+    </span>
+  );
+}
+
+/**
+ * all      → All Tasks: Assigned by, Assigned to, Created
+ * mine     → My Tasks rows: Assigned by (who gave me this)
+ * assigned → Assigned Tasks: Assigned by, Assigned to, Assigned on
+ */
+export function TaskTable({ tasks, emptyText = 'No tasks match these filters.', variant = 'all' }: {
+  tasks: TaskListItem[]; emptyText?: string; variant?: 'all' | 'mine' | 'assigned';
+}) {
   const { session, can } = useApp();
   const canDelete = can('tasks.delete');
   if (!tasks.length) return <EmptyState icon={<Inbox className="h-5 w-5" />} title={emptyText} />;
+  const showClient = variant !== 'assigned';
+  const showTo = variant !== 'mine';
+  const dateCol = variant === 'all' ? 'Created' : variant === 'assigned' ? 'Assigned on' : null;
+  const tz = session.tz;
   return (
     <>
       <div className="hidden overflow-x-auto md:block">
@@ -103,9 +126,11 @@ export function TaskTable({ tasks, emptyText = 'No tasks match these filters.' }
           <thead>
             <tr className="border-b border-border text-left text-xs font-medium text-slate-500">
               <th className="px-4 py-2.5 font-medium">Task</th>
-              <th className="px-3 py-2.5 font-medium">Client</th>
-              <th className="px-3 py-2.5 font-medium">Assignees</th>
-              <th className="px-3 py-2.5 font-medium">Deadline</th>
+              {showClient && <th className="px-3 py-2.5 font-medium">Client</th>}
+              <th className="px-3 py-2.5 font-medium">Assigned by</th>
+              {showTo && <th className="px-3 py-2.5 font-medium">Assigned to</th>}
+              {dateCol && <th className="px-3 py-2.5 font-medium">{dateCol}</th>}
+              <th className="px-3 py-2.5 font-medium">Due date</th>
               <th className="px-3 py-2.5 font-medium">Priority</th>
               <th className="px-3 py-2.5 font-medium">Status</th>
               {canDelete && <th className="w-12 py-2.5 pr-3"><span className="sr-only">Delete</span></th>}
@@ -121,8 +146,14 @@ export function TaskTable({ tasks, emptyText = 'No tasks match these filters.' }
                   </Link>
                   <ReferenceChip task={t} className="mt-1" />
                 </td>
-                <td className="px-3 py-2.5 text-slate-600">{t.client?.name ?? <span className="text-slate-400">—</span>}</td>
-                <td className="px-3 py-2.5"><AvatarStack people={people(t)} /></td>
+                {showClient && <td className="px-3 py-2.5 text-slate-600">{t.client?.name ?? <span className="text-slate-400">—</span>}</td>}
+                <td className="px-3 py-2.5"><PersonCell p={t.assigner} /></td>
+                {showTo && <td className="px-3 py-2.5">{people(t).length === 1 ? <PersonCell p={people(t)[0]} /> : <AvatarStack people={people(t)} />}</td>}
+                {dateCol && (
+                  <td className="px-3 py-2.5 whitespace-nowrap text-slate-600">
+                    {fmt(variant === 'assigned' ? (t.assigned_at ?? t.created_at) : t.created_at, tz, 'dd MMM yyyy')}
+                  </td>
+                )}
                 <td className="px-3 py-2.5"><DeadlineBadge deadline={t.deadline} status={t.status} tz={session.tz} /></td>
                 <td className="px-3 py-2.5"><PriorityBadge priority={t.priority} labels={session.settings.priority_labels} /></td>
                 <td className="px-3 py-2.5"><StatusMenu task={toRef(t)} align="end" /></td>
@@ -142,12 +173,17 @@ export function TaskTable({ tasks, emptyText = 'No tasks match these filters.' }
                 <PriorityBadge priority={t.priority} />
               </div>
               <div className="mt-1 text-xs text-slate-500">#{t.task_number} · {t.client?.name ?? 'No client'} · {t.category?.name}</div>
+              <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-slate-600">
+                <span className="text-slate-400">By</span> <span className="font-medium">{t.assigner?.full_name ?? '—'}</span>
+                {showTo && <><span className="text-slate-400">→</span> <span className="font-medium">{people(t).map((p) => p.full_name).join(', ') || '—'}</span></>}
+                {dateCol && <span className="text-slate-400">· {dateCol.toLowerCase()} {fmt(variant === 'assigned' ? (t.assigned_at ?? t.created_at) : t.created_at, tz, 'dd MMM')}</span>}
+              </div>
             </Link>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <StatusMenu task={toRef(t)} />
               <DeadlineBadge deadline={t.deadline} status={t.status} tz={session.tz} />
               <ReferenceChip task={t} />
-              <AvatarStack people={people(t)} size={22} />
+              {!showTo && <AvatarStack people={people(t)} size={22} />}
             </div>
             </div>
             {canDelete && <DeleteTaskButton task={t} className="-mr-1.5" />}
@@ -260,8 +296,9 @@ export function useQueryUpdater() {
   }, [router, pathname, params]);
 }
 
-export function TaskFilters({ showAssignee = true, showStatus = true, showSort = false, statusOptions, options }: {
-  showAssignee?: boolean; showStatus?: boolean; showSort?: boolean;
+export function TaskFilters({ showAssignee = true, showAssigner = false, showStatus = true, showSort = false, statusOptions, options, sortOptions }: {
+  showAssignee?: boolean; showAssigner?: boolean; showStatus?: boolean; showSort?: boolean;
+  sortOptions?: { value: string; label: string }[];
   statusOptions?: { value: string; label: string }[];
   /** Client / category choices when the shared lookups aren't loaded (e.g. employees) */
   options?: { clients: { id: string; name: string }[]; categories: { id: string; name: string }[] };
@@ -286,7 +323,7 @@ export function TaskFilters({ showAssignee = true, showStatus = true, showSort =
   ];
   const clients = options?.clients ?? lookups?.clients ?? [];
   const categories = options?.categories ?? lookups?.categories ?? [];
-  const active = ['q', 'status', 'priority', 'client', 'category', 'assignee', 'sort'].some((k) => params.get(k));
+  const active = ['q', 'status', 'priority', 'client', 'category', 'assignee', 'by', 'sort'].some((k) => params.get(k));
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -314,23 +351,31 @@ export function TaskFilters({ showAssignee = true, showStatus = true, showSort =
       )}
       {lookups && (
         <>
+          {showAssigner && (
+            <Select value={params.get('by') ?? ''} onChange={(e) => update({ by: e.target.value })} className="w-auto max-w-48" aria-label="Assigned by">
+              <option value="">Assigned by: anyone</option>
+              {lookups.people.map((p) => <option key={p.id} value={p.id}>By {p.full_name}</option>)}
+            </Select>
+          )}
           {showAssignee && (
-            <Select value={params.get('assignee') ?? ''} onChange={(e) => update({ assignee: e.target.value })} className="w-auto max-w-44">
-              <option value="">Everyone</option>
-              {lookups.people.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+            <Select value={params.get('assignee') ?? ''} onChange={(e) => update({ assignee: e.target.value })} className="w-auto max-w-48" aria-label="Assigned to">
+              <option value="">Assigned to: anyone</option>
+              {lookups.people.map((p) => <option key={p.id} value={p.id}>To {p.full_name}</option>)}
             </Select>
           )}
         </>
       )}
       {showSort && (
         <Select value={params.get('sort') ?? ''} onChange={(e) => update({ sort: e.target.value })} className="w-auto" aria-label="Sort">
-          <option value="">Sort: deadline (soonest)</option>
-          <option value="priority">Sort: priority (highest)</option>
-          <option value="created">Sort: newest first</option>
+          {(sortOptions ?? [
+            { value: '', label: 'Sort: deadline (soonest)' },
+            { value: 'priority', label: 'Sort: priority (highest)' },
+            { value: 'created', label: 'Sort: newest first' },
+          ]).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </Select>
       )}
       {active && (
-        <Button variant="ghost" size="sm" onClick={() => update({ q: null, status: null, priority: null, client: null, category: null, assignee: null, sort: null })}>Clear</Button>
+        <Button variant="ghost" size="sm" onClick={() => update({ q: null, status: null, priority: null, client: null, category: null, assignee: null, by: null, sort: null })}>Clear</Button>
       )}
     </div>
   );
