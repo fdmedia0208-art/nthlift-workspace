@@ -245,7 +245,8 @@ export function VoiceBubble({ id, durationMs, waveform, resolveSrc, openUrl, ava
   const [loading, setLoading] = React.useState(false);
   const [pos, setPos] = React.useState(0);
   const [speed, setSpeed] = React.useState(1);
-  const total = durationMs;
+  const [metaMs, setMetaMs] = React.useState(0);
+  const total = durationMs || metaMs;
   const wave = React.useMemo(() => (waveform?.length ? waveform : fallbackWave(id)), [waveform, id]);
 
   React.useEffect(() => {
@@ -261,6 +262,7 @@ export function VoiceBubble({ id, durationMs, waveform, resolveSrc, openUrl, ava
     el.preload = 'auto';
     el.src = src;
     el.playbackRate = speed;
+    el.onloadedmetadata = () => { if (Number.isFinite(el.duration) && el.duration > 0) setMetaMs(el.duration * 1000); };
     el.ontimeupdate = () => setPos(el.currentTime * 1000);
     el.onplay = () => { setPlaying(true); window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: id })); };
     el.onpause = () => setPlaying(false);
@@ -324,7 +326,7 @@ export function VoiceBubble({ id, durationMs, waveform, resolveSrc, openUrl, ava
           ))}
         </div>
         <div className="mt-0.5 flex items-center justify-between text-[11px] text-emerald-800">
-          <span className="tabular-nums">{started ? fmtClock(pos) : fmtClock(total)}</span>
+          <span className="tabular-nums">{started ? fmtClock(pos) : total ? fmtClock(total) : 'Voice note'}</span>
           {openUrl && (
             <a href={openUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 hover:underline" title="Open in Google Drive">
               Drive <ExternalLink className="h-3 w-3" />

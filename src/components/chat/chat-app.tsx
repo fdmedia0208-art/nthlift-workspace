@@ -649,7 +649,7 @@ function useSignedUrl(path: string, download?: string) {
 const DRIVE_CHAT_PATH = /^[0-9a-f-]{36}\/gdrive\/[A-Za-z0-9_-]{10,}\//;
 
 function AttachmentView({ a }: { a: ChatAttachment }) {
-  if ((a.mime_type ?? '').startsWith('audio/') && a.duration_ms != null) return <ChatVoiceNote a={a} />;
+  if ((a.mime_type ?? '').startsWith('audio/') && (a.duration_ms != null || /^Voice note /.test(a.file_name))) return <ChatVoiceNote a={a} />;
   return <FileAttachmentView a={a} />;
 }
 
