@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/overlays';
 import { fmt } from '@/lib/dates';
 import { cn, formatBytes, sanitizeFileName } from '@/lib/utils';
+import { MicButton, RecordingBar, VoiceBubble, useVoiceRecorder, type RecordedVoice } from '@/components/tasks/voice-note';
 import {
   CHAT_MAX_FILE_MB, CHAT_PAGE_SIZE, channelTitle, firstName, tokenize,
   type ChatAttachment, type ChatMessage, type ChatOverviewRow, type ChatPerson,
@@ -645,7 +646,29 @@ function useSignedUrl(path: string, download?: string) {
   return url;
 }
 
+const DRIVE_CHAT_PATH = /^[0-9a-f-]{36}\/gdrive\/[A-Za-z0-9_-]{10,}\//;
+
 function AttachmentView({ a }: { a: ChatAttachment }) {
+  if ((a.mime_type ?? '').startsWith('audio/') && a.duration_ms != null) return <ChatVoiceNote a={a} />;
+  return <FileAttachmentView a={a} />;
+}
+
+function ChatVoiceNote({ a }: { a: ChatAttachment }) {
+  const onDrive = DRIVE_CHAT_PATH.test(a.storage_path);
+  const driveUrl = `/api/chat/voice?path=${encodeURIComponent(a.storage_path)}`;
+  const resolveSrc = React.useCallback(async () => {
+    if (onDrive) return driveUrl;
+    const { data, error } = await createClient().storage.from('chat-files').createSignedUrl(a.storage_path, 3600);
+    if (error || !data?.signedUrl) throw new Error('Could not load the voice note');
+    return data.signedUrl as string;
+  }, [onDrive, driveUrl, a.storage_path]);
+  return (
+    <VoiceBubble id={a.storage_path} durationMs={a.duration_ms ?? 0} waveform={a.waveform} resolveSrc={resolveSrc}
+      openUrl={onDrive ? `${driveUrl}&open=1` : null} className="w-[min(320px,78vw)]" />
+  );
+}
+
+function FileAttachmentView({ a }: { a: ChatAttachment }) {
   const isImage = (a.mime_type ?? '').startsWith('image/') && !/svg/.test(a.mime_type ?? '');
   const view = useSignedUrl(a.storage_path);
   const dl = useSignedUrl(a.storage_path, a.file_name);
@@ -688,6 +711,53 @@ const Composer = React.forwardRef<ComposerHandle, {
   const picked = React.useRef(new Map<string, string>()); // first name (lower) -> profile id
   const taRef = React.useRef<HTMLTextAreaElement>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
+  const [voiceProgress, setVoiceProgress] = React.useState<number | null>(null);
+  const recorder = useVoiceRecorder(sendVoice);
+
+  /** Voice note → Google Drive (NthLift Workspace / Team Chat / …), or chat storage if Drive is off. */
+  async function sendVoice(v: RecordedVoice) {
+    setVoiceProgress(0);
+    try {
+      const f = v.file;
+      let storage_path: string | null = null;
+      const res = await fetch('/api/chat/upload-session', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channelId: channel.channel_id, name: f.name, type: f.type, size: f.size }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (res.ok && j.uploadUrl) {
+        const driveFile = await new Promise<{ id: string }>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('PUT', j.uploadUrl);
+          xhr.setRequestHeader('Content-Type', f.type);
+          xhr.upload.onprogress = (e) => { if (e.lengthComputable) setVoiceProgress(e.loaded / e.total); };
+          xhr.onload = () => (xhr.status >= 200 && xhr.status < 300
+            ? (() => { try { resolve(JSON.parse(xhr.responseText)); } catch { reject(new Error('Unexpected reply from Google Drive')); } })()
+            : reject(new Error(`Google Drive upload failed (${xhr.status})`)));
+          xhr.onerror = () => reject(new Error('Upload interrupted — check the connection and try again'));
+          xhr.send(f);
+        });
+        storage_path = `${channel.channel_id}/gdrive/${driveFile.id}/${sanitizeFileName(f.name)}`;
+      } else if (res.status === 409 && j.error === 'drive_off') {
+        const path = `${channel.channel_id}/${crypto.randomUUID().slice(0, 8)}-${sanitizeFileName(f.name)}`;
+        const { error } = await supabase.storage.from('chat-files').upload(path, f, { contentType: f.type, upsert: false });
+        if (error) throw new Error(error.message);
+        storage_path = path;
+      } else throw new Error(j.error || 'Could not send the voice note');
+      setVoiceProgress(1);
+      const { data, error } = await supabase.rpc('chat_send', {
+        p_channel: channel.channel_id, p_body: '',
+        p_attachments: [{ storage_path, file_name: f.name, mime_type: f.type, size_bytes: f.size, duration_ms: v.duration_ms, waveform: v.waveform }],
+        p_mentions: [],
+      });
+      if (error) throw new Error(rpcError(error));
+      onSent((Array.isArray(data) ? data[0] : data) as ChatMessage);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setVoiceProgress(null);
+    }
+  }
 
   React.useEffect(() => {
     try { if (text) localStorage.setItem(draftKey, text); else localStorage.removeItem(draftKey); } catch { /* storage unavailable */ }
@@ -800,6 +870,17 @@ const Composer = React.forwardRef<ComposerHandle, {
           ))}
         </div>
       )}
+      {recorder.state === 'recording' ? (
+        <div className="rounded-xl border border-emerald-300 bg-white p-0.5">
+          <RecordingBar elapsed={recorder.elapsed} live={recorder.live} onCancel={recorder.cancel} onSend={recorder.send} />
+        </div>
+      ) : voiceProgress !== null ? (
+        <div className="flex h-12 items-center gap-3 rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-500">
+          <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+          <span>Sending voice note… {Math.round(voiceProgress * 100)}%</span>
+          <div className="h-1 flex-1 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${Math.max(4, voiceProgress * 100)}%` }} /></div>
+        </div>
+      ) : (
       <div className="relative flex items-end gap-2 rounded-xl border border-slate-300 bg-white p-1.5 focus-within:border-navy-500 focus-within:ring-2 focus-within:ring-navy-100">
         {mention && candidates.length > 0 && (
           <div className="absolute bottom-full left-0 z-20 mb-2 w-64 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
@@ -832,11 +913,16 @@ const Composer = React.forwardRef<ComposerHandle, {
           className="max-h-[200px] min-h-9 flex-1 resize-none bg-transparent px-1 py-1.5 text-base leading-snug text-slate-900 outline-none placeholder:text-slate-400 sm:text-sm"
           aria-label="Message"
         />
-        <Button size="icon" className="shrink-0" onClick={send} disabled={sending || (!text.trim() && !files.length)} aria-label="Send">
-          {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <SendHorizontal className="h-4 w-4" />}
-        </Button>
+        {!text.trim() && !files.length && !sending ? (
+          <MicButton onClick={recorder.start} busy={recorder.state === 'starting'} className="h-9 w-9" />
+        ) : (
+          <Button size="icon" className="shrink-0" onClick={send} disabled={sending || (!text.trim() && !files.length)} aria-label="Send">
+            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <SendHorizontal className="h-4 w-4" />}
+          </Button>
+        )}
       </div>
-      <p className="mt-1 hidden text-[11px] text-slate-400 sm:block">Enter to send · Shift + Enter for a new line · @ to mention · drag files in or paste screenshots</p>
+      )}
+      <p className="mt-1 hidden text-[11px] text-slate-400 sm:block">Enter to send · Shift + Enter for a new line · @ to mention · 🎤 for a voice note · drag files in or paste screenshots</p>
     </div>
   );
 });

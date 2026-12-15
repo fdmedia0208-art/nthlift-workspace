@@ -23,6 +23,9 @@ export interface ChatAttachment {
   file_name: string;
   mime_type: string | null;
   size_bytes: number | null;
+  /** voice notes only */
+  duration_ms?: number | null;
+  waveform?: number[] | null;
 }
 
 export interface ChatMessage {

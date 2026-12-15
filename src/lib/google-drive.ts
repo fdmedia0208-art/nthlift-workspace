@@ -136,12 +136,7 @@ export async function taskFolder(task: { id: string; task_number: number; title:
   const existing = await get(taskKey);
   if (existing && await folderExists(existing)) return existing;
 
-  let root = rootFolder;
-  if (!(await folderExists(root))) { root = await createFolder('NthLift Workspace', null); await put('root', root); await admin.from('drive_folders').delete().eq('key', 'root:shared'); }
-  // Team opens files straight in Google Drive: share the whole workspace folder by link (once)
-  if (!(await get('root:shared'))) {
-    try { await shareWithLink(root); await put('root:shared', root); } catch (e) { console.error('Drive link sharing failed', e); }
-  }
+  const root = await ensureRoot(admin, rootFolder);
 
   const clientKey = task.client_id ? `client:${task.client_id}` : 'client:none';
   let clientFolder = await get(clientKey);
@@ -154,11 +149,49 @@ export async function taskFolder(task: { id: string; task_number: number; title:
   return folder;
 }
 
+type Admin = Awaited<ReturnType<typeof credentials>>['admin'];
+
+/** The "NthLift Workspace" folder — recreated if it was deleted, and shared by link once. */
+async function ensureRoot(admin: Admin, rootFolder: string) {
+  const get = async (key: string) => (await admin.from('drive_folders').select('folder_id').eq('key', key).maybeSingle()).data?.folder_id as string | undefined;
+  const put = async (key: string, id: string) => { await admin.from('drive_folders').upsert({ key, folder_id: id }); };
+  let root = rootFolder;
+  if (!(await folderExists(root))) { root = await createFolder('NthLift Workspace', null); await put('root', root); await admin.from('drive_folders').delete().eq('key', 'root:shared'); }
+  // Team opens files straight in Google Drive: share the whole workspace folder by link (once)
+  if (!(await get('root:shared'))) {
+    try { await shareWithLink(root); await put('root:shared', root); } catch (e) { console.error('Drive link sharing failed', e); }
+  }
+  return root;
+}
+
+/** NthLift Workspace / Team Chat / <#channel or Direct messages> — for chat voice notes. */
+export async function chatFolder(channel: { id: string; kind: string; name: string | null }) {
+  const { admin, rootFolder } = await credentials();
+  const get = async (key: string) => (await admin.from('drive_folders').select('folder_id').eq('key', key).maybeSingle()).data?.folder_id as string | undefined;
+  const put = async (key: string, id: string) => { await admin.from('drive_folders').upsert({ key, folder_id: id }); };
+
+  const key = `chat:${channel.id}`;
+  const existing = await get(key);
+  if (existing && await folderExists(existing)) return existing;
+
+  const root = await ensureRoot(admin, rootFolder);
+  let chatRoot = await get('chat');
+  if (!chatRoot || !(await folderExists(chatRoot))) { chatRoot = await createFolder('Team Chat', root); await put('chat', chatRoot); }
+  const label = channel.kind === 'dm' ? `Direct message ${channel.id.slice(0, 8)}` : `#${channel.name ?? 'channel'}`;
+  const folder = await createFolder(cleanName(label), chatRoot);
+  await put(key, folder);
+  return folder;
+}
+
 /* ------------------------------------------------------------------ files */
 /** Starts a resumable upload; the browser then sends the file straight to Google. */
 export async function startResumableUpload(opts: {
-  folderId: string; name: string; mimeType: string; size: number; taskId: string; section: string; origin: string;
+  folderId: string; name: string; mimeType: string; size: number; origin: string;
+  taskId?: string; section?: string; chatChannelId?: string;
 }) {
+  const appProperties: Record<string, string> = opts.chatChannelId
+    ? { nthliftChat: opts.chatChannelId }
+    : { nthliftTask: opts.taskId ?? '', nthliftSection: opts.section ?? '' };
   const r = await api(`${UPLOAD}/files?uploadType=resumable&fields=id,name,mimeType,size`, {
     method: 'POST',
     headers: {
@@ -170,7 +203,7 @@ export async function startResumableUpload(opts: {
     body: JSON.stringify({
       name: cleanName(opts.name).slice(0, 200) || 'file',
       parents: [opts.folderId],
-      appProperties: { nthliftTask: opts.taskId, nthliftSection: opts.section },
+      appProperties,
     }),
   });
   if (!r.ok) {

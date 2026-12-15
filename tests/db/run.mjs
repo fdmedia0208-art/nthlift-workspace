@@ -401,6 +401,19 @@ section('Voice notes in comments');
   ok((await as(designer, `select count(*)::int c from task_attachments where comment_id = $1`, [vc])).rows[0].c === 0, 'people outside the task cannot see its voice notes');
 }
 
+section('Voice notes in Team Chat');
+{
+  const att = (p) => JSON.stringify([{ storage_path: p, file_name: 'Voice note.m4a', mime_type: 'audio/mp4', size_bytes: 9000, duration_ms: 8200, waveform: [5, 40, 100, 250, -3, 60] }]);
+  const vm = (await as(editor, `select * from chat_send($1, '', $2::jsonb)`, [general, att(`${general}/gdrive/abcdefghijk/Voice_note.m4a`)])).rows[0];
+  const a = vm.attachments[0];
+  ok(a.duration_ms === 8200 && a.waveform.length === 5 && Math.max(...a.waveform) === 100, 'a chat voice note keeps its length, and waveform bars are capped at 100 (bad ones dropped)');
+  const ov = (await as(manager, `select last_body from chat_overview() where channel_id = $1`, [general])).rows[0];
+  ok(ov.last_body === '🎤 Voice note', 'the conversation list shows "🎤 Voice note"');
+  ok(!!(await fails(editor, `select chat_send($1, '', $2::jsonb)`, [general, att(`${dm}/gdrive/abcdefghijk/x.m4a`)])), 'a voice note from another conversation is rejected');
+  const bad = (await as(editor, `select * from chat_send($1, '', $2::jsonb)`, [general, JSON.stringify([{ storage_path: `${general}/x.m4a`, file_name: 'x', duration_ms: 'lots', waveform: 'no' }])])).rows[0];
+  ok(!('duration_ms' in bad.attachments[0]) && !('waveform' in bad.attachments[0]), 'junk voice-note details are dropped');
+}
+
 console.log(results.join('\n'));
 console.log(`\n${passed} passed, ${failed} failed`);
 await db.end();

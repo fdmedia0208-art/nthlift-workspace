@@ -171,10 +171,10 @@ function toWaveform(levels: number[]) {
   return out.map((v) => Math.round(8 + (v / peak) * 92));
 }
 
-export function MicButton({ onClick, disabled, busy }: { onClick: () => void; disabled?: boolean; busy?: boolean }) {
+export function MicButton({ onClick, disabled, busy, className }: { onClick: () => void; disabled?: boolean; busy?: boolean; className?: string }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+      className={cn('inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50', className)}
       aria-label="Record a voice note" title="Record a voice note">
       {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />}
     </button>
@@ -220,45 +220,59 @@ function fallbackWave(seed: string) {
   return Array.from({ length: BARS }, (_, i) => { h = (h * 1103515245 + 12345) >>> 0; return 20 + ((h >>> 8) % 70) * (0.6 + 0.4 * Math.sin(i / 3)); });
 }
 
-/** WhatsApp-style voice-note bubble: play/pause, waveform you can tap to seek, time and speed. */
+/** WhatsApp-style voice-note bubble for a task comment attachment. */
 export function VoiceNotePlayer({ a, avatar }: { a: Attachment; avatar?: { name?: string | null; src?: string | null } }) {
+  const driveId = driveFileId(a);
+  const resolveSrc = React.useCallback(async () => {
+    if (driveId) return `/api/files/${a.id}`;
+    const r = await getFileUrlAction(a.id);
+    if (!r.ok) throw new Error(r.error);
+    return r.data!.url;
+  }, [a.id, driveId]);
+  return (
+    <VoiceBubble id={a.id} durationMs={a.duration_ms ?? 0} waveform={a.waveform} resolveSrc={resolveSrc}
+      openUrl={driveId ? `/api/files/${a.id}/open` : null} avatar={avatar} />
+  );
+}
+
+/** WhatsApp-style voice-note bubble: play/pause, waveform you can tap to seek, time and speed. */
+export function VoiceBubble({ id, durationMs, waveform, resolveSrc, openUrl, avatar, className }: {
+  id: string; durationMs: number; waveform?: number[] | null; resolveSrc: () => Promise<string>;
+  openUrl?: string | null; avatar?: { name?: string | null; src?: string | null }; className?: string;
+}) {
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [pos, setPos] = React.useState(0);
   const [speed, setSpeed] = React.useState(1);
-  const total = a.duration_ms ?? 0;
-  const wave = React.useMemo(() => (a.waveform?.length ? a.waveform : fallbackWave(a.id)), [a.waveform, a.id]);
-  const driveId = driveFileId(a);
+  const total = durationMs;
+  const wave = React.useMemo(() => (waveform?.length ? waveform : fallbackWave(id)), [waveform, id]);
 
   React.useEffect(() => {
-    const other = (e: Event) => { if ((e as CustomEvent).detail !== a.id) audioRef.current?.pause(); };
+    const other = (e: Event) => { if ((e as CustomEvent).detail !== id) audioRef.current?.pause(); };
     window.addEventListener(PLAY_EVENT, other);
     return () => { window.removeEventListener(PLAY_EVENT, other); audioRef.current?.pause(); };
-  }, [a.id]);
+  }, [id]);
 
   async function ensureAudio() {
     if (audioRef.current) return audioRef.current;
-    let src = `/api/files/${a.id}`;
-    if (!driveId) {
-      const r = await getFileUrlAction(a.id);
-      if (!r.ok) throw new Error(r.error);
-      src = r.data!.url;
-    }
+    const src = await resolveSrc();
     const el = new Audio();
     el.preload = 'auto';
     el.src = src;
     el.playbackRate = speed;
     el.ontimeupdate = () => setPos(el.currentTime * 1000);
-    el.onplay = () => { setPlaying(true); window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: a.id })); };
+    el.onplay = () => { setPlaying(true); window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: id })); };
     el.onpause = () => setPlaying(false);
     el.onwaiting = () => setLoading(true);
     el.onplaying = () => setLoading(false);
     el.onended = () => { setPlaying(false); setPos(0); el.currentTime = 0; };
     el.onerror = () => {
       setLoading(false); setPlaying(false);
-      toast.error('This phone can’t play this voice note here — opening it in Google Drive.', { duration: 4000 });
-      if (driveId) window.open(`/api/files/${a.id}/open`, '_blank', 'noopener,noreferrer');
+      if (openUrl) {
+        toast.error('This phone can’t play this voice note here — opening it in Google Drive.', { duration: 4000 });
+        window.open(openUrl, '_blank', 'noopener,noreferrer');
+      } else toast.error('This device can’t play this voice note.');
     };
     audioRef.current = el;
     return el;
@@ -295,7 +309,7 @@ export function VoiceNotePlayer({ a, avatar }: { a: Attachment; avatar?: { name?
   const frac = total ? Math.min(1, pos / total) : 0;
   const started = playing || pos > 0;
   return (
-    <div className="flex w-full max-w-sm items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-2.5 py-2">
+    <div className={cn('flex w-full max-w-sm items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-2.5 py-2', className)}>
       <button type="button" onClick={toggle}
         className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white shadow-sm hover:bg-emerald-700"
         aria-label={playing ? 'Pause voice note' : 'Play voice note'}>
@@ -311,8 +325,8 @@ export function VoiceNotePlayer({ a, avatar }: { a: Attachment; avatar?: { name?
         </div>
         <div className="mt-0.5 flex items-center justify-between text-[11px] text-emerald-800">
           <span className="tabular-nums">{started ? fmtClock(pos) : fmtClock(total)}</span>
-          {driveId && (
-            <a href={`/api/files/${a.id}/open`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 hover:underline" title="Open in Google Drive">
+          {openUrl && (
+            <a href={openUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 hover:underline" title="Open in Google Drive">
               Drive <ExternalLink className="h-3 w-3" />
             </a>
           )}
