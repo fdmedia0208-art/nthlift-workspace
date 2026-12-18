@@ -1,5 +1,6 @@
 'use client';
 import { ThemeToggle } from '@/components/theme-controls';
+import { SnowToggle } from '@/components/christmas';
 import { MaintenanceNotice } from './maintenance-notice';
 import { NavigationProgress } from './navigation-progress';
 import * as React from 'react';
@@ -182,6 +183,7 @@ export function AppShell({ session, lookups, unread, reviewCount, chatUnread: in
                   <Plus className="h-5 w-5" />
                 </Button>
               )}
+              <SnowToggle />
               <ThemeToggle />
               <NotificationBell initialUnread={unread} />
               <DropdownMenu>
