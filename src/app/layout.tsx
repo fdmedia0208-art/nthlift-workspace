@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from 'next';
 import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
 import { ThemedToaster } from '@/components/theme-controls';
-import { ChristmasIntro } from '@/components/christmas';
 import { THEME_BOOT_SCRIPT } from '@/lib/theme';
 import './globals.css';
 
@@ -26,7 +25,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-dvh font-sans">
         {children}
         <ThemedToaster />
-        <ChristmasIntro />
       </body>
     </html>
   );
